@@ -54,8 +54,8 @@
         // Reset UI
         const chatContainer = document.getElementById("ai-panel-chat");
         if (chatContainer) {
-          chatContainer.innerHTML =
-            '<div class="chat-bubble system">准备就绪。</div>';
+          chatContainer.innerHTML = renderChatEmptyState();
+          resetChatScrollPinning();
           chatContainer.scrollTop = 0;
         }
         resetSessionTokens(); // 新视频是新会话,累计清零(须先清零)

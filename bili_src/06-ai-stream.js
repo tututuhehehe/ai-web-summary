@@ -1,6 +1,6 @@
   function requestAIStream(messages, onComplete, onError, assistantBubble) {
     if (!aiConfig.apiKey) {
-      onError("请先点击右上角⚙️图标配置 API Key");
+      onError("请先点击右上角设置按钮配置 API Key");
       return;
     }
 
@@ -24,7 +24,7 @@
       stream_options: { include_usage: true }, // 请求接口在流末返回 token 用量
     };
 
-    // 根据服务商组装思考模式参数(统一写入 extra_body)
+    // 根据服务商组装思考模式参数(平铺写入 payload 顶层)
     applyThinkingParams(payload, aiConfig);
 
     currentRequest = GM_xmlhttpRequest({
@@ -39,6 +39,8 @@
       responseType: "stream",
       timeout: REQUEST_TIMEOUT_MS,
       onloadstart: async function (response) {
+        let receivedError = "";
+        let cleanupStream = null;
         try {
           if (response.status && (response.status < 200 || response.status >= 300)) {
             throw new Error(`HTTP ${response.status}: ${response.statusText || "请求失败"}`);
@@ -60,7 +62,6 @@
           let lastRenderedPending = null; // 上次实际渲染到 DOM 的 pending 内容,用于去重跳过
           let lastPendingRenderTs = 0; // 上次 pending 段实际渲染的时间戳,用于时间节流
           let tailTimer = null; // 节流跳过时的尾帧兜底定时器
-          let receivedError = "";
           let idleTimer = null;
           function clearIdleTimer() {
             if (idleTimer) {
@@ -82,6 +83,26 @@
           let thinkSeconds = 0; // 已思考秒数(一秒一秒跳动)
           let thinkTimer = null; // 思考计时器,每秒刷新标题
           let usageInfo = null; // 接口返回的 token 用量(prompt/completion)
+
+          // 统一清理:正常结束、主动中断和异常路径都在 finally 中释放全部定时器与 RAF
+          cleanupStream = () => {
+            if (idleTimer) {
+              clearTimeout(idleTimer);
+              idleTimer = null;
+            }
+            if (thinkTimer) {
+              clearInterval(thinkTimer);
+              thinkTimer = null;
+            }
+            if (tailTimer) {
+              clearTimeout(tailTimer);
+              tailTimer = null;
+            }
+            if (rafId) {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+          };
 
           // 解析一批 SSE 文本行,提取 reasoning/content 增量
           function processLines(lines) {
@@ -174,32 +195,23 @@
             // 推进 committed/pending 拆分:将最后一个段落边界之前的内容定稿。
             // 为避免把未闭合的代码块(```)从中间切断导致渲染错乱,
             // 只有当拟定稿部分的反引号成对(偶数)时才提交。
-            if (pendingMain && (isFinal || /\n\n/.test(pendingMain))) {
-              let newlyCommitted = "";
-              if (isFinal) {
-                newlyCommitted = pendingMain;
-                pendingMain = "";
-              } else {
-                const splitAt = pendingMain.lastIndexOf("\n\n") + 2;
-                if (splitAt > 0) {
-                  const candidate = pendingMain.slice(0, splitAt);
-                  const fenceCount = (
-                    (committedMain + candidate).match(/```/g) || []
-                  ).length;
-                  if (fenceCount % 2 === 0) {
-                    newlyCommitted = candidate;
-                    pendingMain = pendingMain.slice(splitAt);
-                  }
+            if (!isFinal && pendingMain && /\n\n/.test(pendingMain)) {
+              const splitAt = pendingMain.lastIndexOf("\n\n") + 2;
+              if (splitAt > 0) {
+                const candidate = pendingMain.slice(0, splitAt);
+                const fenceCount = (
+                  (committedMain + candidate).match(/```/g) || []
+                ).length;
+                if (fenceCount % 2 === 0) {
+                  committedMain += candidate;
+                  pendingMain = pendingMain.slice(splitAt);
+                  // 拆成独立段落(以空行分隔),每段单独成一个 DOM 节点
+                  candidate
+                    .split(/\n{2,}/)
+                    .map((s) => s.trim())
+                    .filter((s) => s.length > 0)
+                    .forEach((seg) => committedSegments.push(seg));
                 }
-              }
-              if (newlyCommitted) {
-                committedMain += newlyCommitted;
-                // 拆成独立段落(以空行分隔),每段单独成一个 DOM 节点
-                newlyCommitted
-                  .split(/\n{2,}/)
-                  .map((s) => s.trim())
-                  .filter((s) => s.length > 0)
-                  .forEach((seg) => committedSegments.push(seg));
               }
             }
 
@@ -221,15 +233,21 @@
               let det = thinkSlot.querySelector("details.ai-think-box");
               if (!det) {
                 thinkSlot.innerHTML =
-                  `<details class="ai-think-box" style="margin-bottom:8px;">` +
-                  `<summary class="ai-think-summary" style="color:var(--text-mute);font-size:12px;cursor:pointer;user-select:none;"></summary>` +
-                  `<div class="ai-think-content" style="color:var(--text-faint);font-size:12px;padding:8px;background:var(--bg-think);border-radius:6px;margin-top:4px;white-space:pre-wrap;"></div></details>`;
+                  `<details class="ai-think-box">` +
+                  `<summary class="ai-think-summary">` +
+                  `<span class="ai-think-icon">${iconSvg("think")}</span>` +
+                  `<span class="ai-think-label"></span>` +
+                  `<span class="ai-think-chevron">${iconSvg("chevron")}</span>` +
+                  `</summary>` +
+                  `<div class="ai-think-content"></div>` +
+                  `</details>`;
                 det = thinkSlot.querySelector("details.ai-think-box");
               }
               const thinking = !isFinal && !mainContent;
-              det.querySelector(".ai-think-summary").textContent = thinking
-                ? `💭 思考中... (${thinkSeconds}s)`
-                : `💭 思考过程 (耗时 ${thinkSeconds}s)`;
+              det.classList.toggle("is-thinking", thinking);
+              det.querySelector(".ai-think-label").textContent = thinking
+                ? `思考中... (${thinkSeconds}s)`
+                : `思考过程 (耗时 ${thinkSeconds}s)`;
               det.querySelector(".ai-think-content").textContent =
                 reasoningContent;
             }
@@ -240,6 +258,7 @@
             // 会重新从 1 编号）。最终整体渲染可恢复列表、引用、嵌套块等完整语义。
             if (isFinal && mainContent) {
               mainSlot.innerHTML = renderMarkdown(mainContent);
+              followChatIfPinned();
               return;
             }
 
@@ -274,13 +293,12 @@
                   tailTimer = null;
                 }
                 if (pendingMain) {
-                  pendingEl.innerHTML = !isFinal
-                    ? renderMarkdown(pendingMain) +
-                      '<span style="color:var(--accent);opacity:0.6;">▍</span>'
-                    : renderMarkdown(pendingMain);
-                } else if (!committedMain && reasoningContent) {
                   pendingEl.innerHTML =
-                    '<span style="color:var(--text-faint);">AI 深度思考中...</span>';
+                    renderMarkdown(pendingMain) +
+                    '<span class="ai-cursor" aria-hidden="true"></span>';
+                } else if (!isFinal && !committedMain && reasoningContent) {
+                  pendingEl.innerHTML =
+                    '<span class="ai-placeholder">AI 深度思考中...</span>';
                 } else {
                   pendingEl.innerHTML = "";
                 }
@@ -306,13 +324,12 @@
                 }, PENDING_RENDER_MS);
               }
             }
+            followChatIfPinned();
           }
 
           touchIdleTimer();
           while (true) {
             if (isStale()) {
-              stopThinkTimer();
-              clearIdleTimer();
               try {
                 await reader.cancel();
               } catch (e) {}
@@ -364,17 +381,13 @@
           onComplete(mainContent);
           updateChatSendButtonState();
         } catch (err) {
-          try {
-            stopThinkTimer();
-          } catch (e) {}
-          try {
-            clearIdleTimer();
-          } catch (e) {}
           if (isStale()) return; // 主动中断导致的异常,静默忽略
           isRequesting = false;
           currentRequest = null;
           onError(receivedError || err?.message || "流读取中断");
           updateChatSendButtonState();
+        } finally {
+          if (cleanupStream) cleanupStream();
         }
       },
       onerror: function (err) {

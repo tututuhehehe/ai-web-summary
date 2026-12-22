@@ -34,7 +34,6 @@
     provider: { key: "ai_provider", def: "siliconflow", el: "set-provider" },
     endpoint: {
       key: "ai_endpoint",
-      def: ENDPOINTS.aliyun,
       el: "set-endpoint",
       perProvider: true, // 按服务商分别存储
     },
@@ -46,13 +45,11 @@
     },
     model1: {
       key: "ai_model1",
-      def: "deepseek-v4-flash",
       el: "set-model1",
       perProvider: true,
     },
     model2: {
       key: "ai_model2",
-      def: "deepseek-v4-pro",
       el: "set-model2",
       perProvider: true,
     },
@@ -267,7 +264,7 @@
   // 各服务商的默认模型(首次未配置时使用)
   const PROVIDER_DEFAULTS = {
     aliyun: { model1: "qwen-plus", model2: "qwen-turbo" },
-    deepseek: { model1: "deepseek-chat", model2: "deepseek-reasoner" },
+    deepseek: { model1: "deepseek-flash", model2: "deepseek-v4-pro" },
     siliconflow: { model1: "Qwen/Qwen3.5-9B", model2: "inclusionAI/Ling-flash-2.0" },
     custom: { model1: "", model2: "" },
   };
@@ -280,18 +277,11 @@
     return GM_getValue(providerKey("ai_endpoint", provider), "");
   }
 
-  // 读取某服务商的按服务商配置项(apiKey/model1/model2)
+  // 读取某服务商的按服务商配置项(apiKey/model1/model2/extraBody)
   function loadProviderValue(baseKey, provider, fallbackDef) {
-    const def =
-      (PROVIDER_DEFAULTS[provider] &&
-        PROVIDER_DEFAULTS[provider][
-          baseKey === "ai_model1"
-            ? "model1"
-            : baseKey === "ai_model2"
-              ? "model2"
-              : ""
-        ]) ??
-      fallbackDef;
+    const field = { ai_model1: "model1", ai_model2: "model2" }[baseKey];
+    const defaults = PROVIDER_DEFAULTS[provider] || {};
+    const def = field ? (defaults[field] ?? fallbackDef) : fallbackDef;
     return GM_getValue(providerKey(baseKey, provider), def);
   }
 

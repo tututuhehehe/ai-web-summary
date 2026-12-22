@@ -8,7 +8,7 @@
 // @match        *://*.bilibili.com/video/*
 // @match        *://*.bilibili.com/bangumi/play/*
 // @icon         https://www.bilibili.com/favicon.ico
-// @require      https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js
+// @require      https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js
 // @require      https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js
 // @grant        unsafeWindow
 // @grant        GM_setClipboard

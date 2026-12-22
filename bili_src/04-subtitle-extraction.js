@@ -220,8 +220,7 @@
     if (rawUrls.length === 0) throw new Error("未找到字幕");
 
     const ordered = rawUrls
-      .map((u, i) => ({ url: normalizeSubtitleUrl(u), i }))
-      .filter((x) => x.url)
+      .map((url, i) => ({ url, i }))
       .sort((a, b) => rankSubtitleUrl(b.url) - rankSubtitleUrl(a.url) || a.i - b.i)
       .map((x) => x.url)
       .slice(0, 12); // 噪声候选过多且 rankSubtitleUrl 已降权,头部 12 条足够
@@ -250,12 +249,10 @@
     showInfoBar("正在提取...", "info", 0);
     fetchSubtitleText()
       .then((t) => {
-        document.querySelector(".bilibili-subtitle-infobar.info")?.remove();
         GM_setClipboard(t, "text");
-        showInfoBar("✅ 已复制!", "success", 2500);
+        showInfoBar("已复制字幕到剪贴板", "success", 2500);
       })
       .catch((e) => {
-        document.querySelector(".bilibili-subtitle-infobar.info")?.remove();
         showInfoBar("提取失败: " + e.message, "error");
       });
   }

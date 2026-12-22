@@ -4,15 +4,17 @@
     abortCurrentRequest();
     if (bubble) {
       // 若气泡还是初始「响应中」占位文本,直接提示已终止;否则在现有内容后追加
-      const onlyPlaceholder = /^\s*<span[^>]*>AI[^<]*<\/span>\s*$/.test(
-        bubble.innerHTML,
-      );
+      const onlyPlaceholder =
+        bubble.children.length === 1 &&
+        bubble.firstElementChild.classList.contains("ai-placeholder");
+      const stoppedHTML =
+        `<div class="ai-inline-note">` +
+        `<span class="ai-notice-icon">${iconSvg("stop")}</span>` +
+        `<span>已终止生成</span></div>`;
       if (onlyPlaceholder) {
-        bubble.innerHTML =
-          '<span style="color:var(--text-faint);">⛔ 已终止生成</span>';
+        bubble.innerHTML = stoppedHTML;
       } else {
-        bubble.innerHTML +=
-          '<div style="color:var(--text-faint);font-size:12px;margin-top:6px;">⛔ 已终止生成</div>';
+        bubble.innerHTML += stoppedHTML;
       }
       attachRegenButton(bubble); // 被终止的回答也可重新生成
     }

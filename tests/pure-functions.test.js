@@ -121,13 +121,12 @@ test("rankSubtitleUrl 优先中文字幕与正文", () => {
   assert.ok(chineseJson > noise);
 });
 
-test("escapeHtml / escapeAttr 转义", () => {
+test("escapeHtml 转义", () => {
   const raw = `<img src=x onerror="1">&'`;
   assert.equal(
     api.escapeHtml(raw),
     "&lt;img src=x onerror=&quot;1&quot;&gt;&amp;&#39;",
   );
-  assert.equal(api.escapeAttr(raw), api.escapeHtml(raw));
 });
 
 test("prepareTranscriptForPrompt 长文本裁剪并提示省略量", () => {

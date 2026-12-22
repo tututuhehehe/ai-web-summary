@@ -58,8 +58,10 @@
       if (aiPanel && !isElHidden(aiPanel)) {
         const chatContainer = document.getElementById("ai-panel-chat");
         if (chatContainer) {
-          chatContainer.innerHTML =
-            '<div class="chat-bubble system" style="color:#f5222d;">❌ 未检测到字幕资源,本视频可能没有字幕(也未开启 AI 字幕)。请手动点开一次字幕设置后重试。</div>';
+          chatContainer.innerHTML = systemNoticeHTML(
+            "error",
+            "未检测到字幕资源,本视频可能没有字幕(也未开启 AI 字幕)。请手动点开一次字幕设置后重试。",
+          );
         }
       }
       showInfoBar("未检测到字幕资源,本视频可能无字幕", "error");
@@ -95,26 +97,16 @@
 
         const actionsContainer = document.createElement("div");
         actionsContainer.className = "bilibili-subtitle-actions";
-        actionsContainer.style.cssText =
-          "display: inline-flex; align-items: center; margin-left: 0.6em; vertical-align: middle;";
-
-        const btnStyle = `background: transparent; border: none; color: white; cursor: pointer; font-size: 0.85em; padding: 0 0.3em; line-height: 1; display: inline-flex; align-items: center; transition: all 0.2s ease;`;
 
         const copyBtn = document.createElement("button");
-        copyBtn.textContent = "[复制]";
-        copyBtn.style.cssText = btnStyle;
+        copyBtn.type = "button";
+        copyBtn.className = "bili-copy-btn";
+        copyBtn.title = "复制字幕";
+        copyBtn.innerHTML = iconSvg("copy") + "<span>[复制]</span>";
         copyBtn.addEventListener("click", (e) => {
           e.stopPropagation();
           ensureSubtitleAndExecute(item, handleCopySubtitle);
         });
-        copyBtn.addEventListener(
-          "mouseenter",
-          () => (copyBtn.style.color = "#00a1d6"),
-        );
-        copyBtn.addEventListener(
-          "mouseleave",
-          () => (copyBtn.style.color = "white"),
-        );
 
         actionsContainer.appendChild(copyBtn);
         item.appendChild(actionsContainer);

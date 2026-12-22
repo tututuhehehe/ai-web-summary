@@ -27,6 +27,7 @@
     } else if (aiConfig.model1) {
       select.value = aiConfig.model1;
     }
+    select.title = select.value ? `切换模型：${select.value}` : "切换模型";
   }
 
   function updateChatSendButtonState() {
@@ -34,10 +35,17 @@
     const textarea = document.getElementById("ai-chat-textarea");
     if (!btn || !textarea) return;
 
+    const setButton = (iconName, label, text = "") => {
+      btn.innerHTML =
+        (iconName ? iconSvg(iconName) : "") +
+        (text ? `<span>${text}</span>` : "");
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+    };
+
     // 请求进行中:按钮变为可点击的「终止」,点击中断回答
     if (isRequesting) {
-      btn.textContent = "⏹";
-      btn.title = "终止生成";
+      setButton("stop", "终止生成");
       btn.disabled = false;
       btn.classList.add("ai-chat-stop");
       btn.classList.remove("ai-chat-pill");
@@ -45,22 +53,18 @@
     }
 
     btn.classList.remove("ai-chat-stop");
-    btn.title = "";
     if (!aiConfig.apiKey || aiConfig.apiKey.trim() === "") {
-      btn.textContent = "↑";
-      btn.title = "发送";
+      setButton("send", "发送");
       btn.disabled = true;
       btn.classList.remove("ai-chat-pill");
       textarea.placeholder = "请先配置 API Key...";
     } else if (chatHistory.length === 0) {
-      btn.textContent = "总结";
-      btn.title = "生成视频总结";
+      setButton("", "生成视频总结", "总结");
       btn.disabled = false;
       btn.classList.add("ai-chat-pill"); // 总结态:带文字的胶囊按钮
       textarea.placeholder = "点击“总结”获取视频内容总结...";
     } else {
-      btn.textContent = "↑";
-      btn.title = "发送";
+      setButton("send", "发送");
       btn.disabled = false;
       btn.classList.remove("ai-chat-pill");
       textarea.placeholder = "向 AI 提问关于视频的内容...";
@@ -94,20 +98,79 @@
     const lastInput = usage?.prompt_tokens ?? "-";
     const lastOutput = usage?.completion_tokens ?? "-";
     bar.innerHTML =
-      `<span title="本次请求:输入(含字幕/上下文) / 输出(回答)">本次 ↑${lastInput} ↓${lastOutput}</span>` +
-      `<span title="本次会话累计消耗">累计 ↑${sessionTokens.input} ↓${sessionTokens.output}</span>`;
+      `<span class="ai-token-item" title="本次请求:输入(含字幕/上下文) / 输出(回答)">本次 <b>↑${lastInput}</b> <b>↓${lastOutput}</b></span>` +
+      `<span class="ai-token-item" title="本次会话累计消耗">累计 <b>↑${sessionTokens.input}</b> <b>↓${sessionTokens.output}</b></span>`;
     bar.style.display = "flex";
   }
 
-  function appendChatBubble(role, contentHTML) {
+  // 滚动图钉跟随:参考 Claude 桌面端的滚动视口处理
+  // 用户一滚动/触摸/按键就立即解除图钉,150ms 冷却期内绝不自动拉回;
+  // 只有用户重新滚到底部(40px 容差)后才恢复流式跟随。
+  const CHAT_SCROLL_COOLDOWN_MS = 150;
+  const CHAT_PIN_TOLERANCE_PX = 40;
+  let isChatPinned = true;
+  let lastChatUserInputAt = 0;
+
+  function markChatUserInput() {
+    lastChatUserInputAt = performance.now();
+    isChatPinned = false;
+  }
+
+  function resetChatScrollPinning() {
+    isChatPinned = true;
+    lastChatUserInputAt = 0;
+  }
+
+  function handleChatScroll() {
+    const chatContainer = document.getElementById("ai-panel-chat");
+    if (!chatContainer) return;
+    const distanceFromBottom =
+      chatContainer.scrollHeight -
+      chatContainer.scrollTop -
+      chatContainer.clientHeight;
+    isChatPinned = distanceFromBottom <= CHAT_PIN_TOLERANCE_PX;
+  }
+
+  function scrollChatToBottom() {
+    const chatContainer = document.getElementById("ai-panel-chat");
+    if (!chatContainer) return;
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+    isChatPinned = true;
+  }
+
+  function followChatIfPinned() {
+    if (performance.now() - lastChatUserInputAt <= CHAT_SCROLL_COOLDOWN_MS) {
+      return;
+    }
+    if (isChatPinned) scrollChatToBottom();
+  }
+
+  function initChatScrollPinning() {
+    const chatContainer = document.getElementById("ai-panel-chat");
+    if (!chatContainer || chatContainer.dataset.scrollPinningReady === "1") {
+      return;
+    }
+    chatContainer.dataset.scrollPinningReady = "1";
+    ["wheel", "touchmove", "keydown", "mousedown"].forEach((eventName) => {
+      chatContainer.addEventListener(eventName, markChatUserInput, {
+        passive: true,
+      });
+    });
+    chatContainer.addEventListener("scroll", handleChatScroll, {
+      passive: true,
+    });
+    resetChatScrollPinning();
+  }
+
+  function appendChatBubble(role, contentHTML, extraClass = "") {
     const chatContainer = document.getElementById("ai-panel-chat");
     const bubble = document.createElement("div");
-    bubble.className = `chat-bubble ${role}`;
+    bubble.className = `chat-bubble ${role}${extraClass ? " " + extraClass : ""}`;
     bubble.innerHTML = contentHTML;
     chatContainer.appendChild(bubble);
 
     if (role !== "assistant") {
-      chatContainer.scrollTop = chatContainer.scrollHeight;
+      scrollChatToBottom();
     }
     return bubble;
   }
@@ -123,8 +186,9 @@
         .forEach((el) => el.remove());
     }
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "ai-regen-btn";
-    btn.innerHTML = "🔄 重新生成";
+    btn.innerHTML = iconSvg("regen") + "<span>重新生成</span>";
     btn.addEventListener("click", () => regenerateLast(bubble));
     bubble.appendChild(btn);
   }
@@ -142,15 +206,13 @@
     }
     // 需要至少有一条用户/系统消息作为生成上下文
     if (!chatHistory.some((m) => m.role === "user")) return;
-    bubble.innerHTML =
-      '<span style="color:var(--text-faint);">AI 响应中...</span>';
+    bubble.innerHTML = placeholderHTML();
     updateChatSendButtonState();
     runChatStream(bubble);
   }
 
   // 统一的流式对话调用封装:接管 onComplete/onError 重复样板。
-  // onDone(plainText) 由调用方决定完成后的额外处理(如总结场景更新提示文案)。
-  function runChatStream(assistantBubble, onDone) {
+  function runChatStream(assistantBubble) {
     activeAssistantBubble = assistantBubble; // 记录活动气泡,供终止时标注
     requestAIStream(
       chatHistory,
@@ -165,15 +227,16 @@
           });
         } else {
           assistantBubble.innerHTML +=
-            '<div style="color:var(--text-faint);font-size:12px;margin-top:6px;">⚠️ 模型只返回了思考内容,未生成正式回答,可点击下方「重新生成」</div>';
+            `<div class="ai-inline-note is-warning"><span class="ai-notice-icon">${iconSvg("warning")}</span><span>模型只返回了思考内容,未生成正式回答,可点击下方「重新生成」</span></div>`;
         }
-        if (typeof onDone === "function") onDone(plainTextForHistory);
         attachRegenButton(assistantBubble);
+        followChatIfPinned();
       },
       (errMsg) => {
         activeAssistantBubble = null;
-        assistantBubble.innerHTML = `<span style="color:#f5222d;">❌ ${escapeHtml(errMsg)}</span>`;
+        assistantBubble.innerHTML = `<div class="ai-error"><span class="ai-notice-icon">${iconSvg("error")}</span><span>${escapeHtml(errMsg)}</span></div>`;
         attachRegenButton(assistantBubble);
+        followChatIfPinned();
       },
       assistantBubble,
     );
@@ -220,7 +283,7 @@
 
 ` +
         text.slice(-tailLen),
-      note: `⚠️ 字幕较长(${text.length} 字符),为避免超出模型上下文,已保留开头和结尾并省略中间约 ${omitted} 字符。`,
+      note: `字幕较长(${text.length} 字符),为避免超出模型上下文,已保留开头和结尾并省略中间约 ${omitted} 字符。`,
     };
   }
 
@@ -269,6 +332,7 @@
     abortCurrentRequest(); // 中断上一次可能正在进行的请求(如重复点击「重新总结」)
     const chatContainer = document.getElementById("ai-panel-chat");
     chatContainer.innerHTML = "";
+    resetChatScrollPinning();
     chatHistory = [];
     resetSessionTokens(); // 重新总结开启新会话,累计清零
     updateTokenBar(null);
@@ -295,15 +359,30 @@
     chatHistory.push({ role: "system", content: systemPrompt });
     chatHistory.push({ role: "user", content: userPrompt });
     if (preparedTranscript.note) {
-      appendChatBubble("system", escapeHtml(preparedTranscript.note));
+      appendChatBubble(
+        "system",
+        `<span class="ai-notice-icon">${iconSvg("warning")}</span><span>${escapeHtml(preparedTranscript.note)}</span>`,
+        "is-warning",
+      );
     }
 
     const assistantBubble = appendChatBubble(
       "assistant",
-      '<span style="color:var(--text-faint);">AI 响应中...</span>',
+      placeholderHTML(),
     );
 
     runChatStream(assistantBubble);
+  }
+
+  function promptMissingApiKey() {
+    const chatContainer = document.getElementById("ai-panel-chat");
+    if (chatContainer) {
+      chatContainer.innerHTML = systemNoticeHTML(
+        "warning",
+        "请先点击右上角的设置按钮配置 API Key。",
+      );
+    }
+    setSettingsPanelOpen(true);
   }
 
   function handleSendChat() {
@@ -313,11 +392,7 @@
     }
 
     if (!aiConfig.apiKey || aiConfig.apiKey.trim() === "") {
-      const chatContainer = document.getElementById("ai-panel-chat");
-      chatContainer.innerHTML =
-        '<div class="chat-bubble system" style="color:#ffcc00">⚠️ 请先点击右上角 ⚙️ 配置您的 API Key。</div>';
-      document.getElementById("ai-panel-settings-container").style.display =
-        "block";
+      promptMissingApiKey();
       return;
     }
 
@@ -339,11 +414,10 @@
     chatHistory.push({ role: "user", content: text });
     const assistantBubble = appendChatBubble(
       "assistant",
-      '<span style="color:var(--text-faint);">AI 响应中...</span>',
+      placeholderHTML(),
     );
 
-    const chatContainer = document.getElementById("ai-panel-chat");
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+    scrollChatToBottom();
 
     runChatStream(assistantBubble);
   }
@@ -358,16 +432,13 @@
     if (chatHistory.length > 0) return; // 如果已经总结过,保留对话历史不重新刷新
 
     const chatContainer = document.getElementById("ai-panel-chat");
-    if (!aiConfig.apiKey) {
-      chatContainer.innerHTML =
-        '<div class="chat-bubble system" style="color:#ffcc00">⚠️ 请先点击右上角 ⚙️ 配置您的 API Key。</div>';
-      document.getElementById("ai-panel-settings-container").style.display =
-        "block";
+    if (!aiConfig.apiKey || aiConfig.apiKey.trim() === "") {
+      promptMissingApiKey();
       return;
     }
 
     chatContainer.innerHTML =
-      '<div class="chat-bubble system">获取字幕中...</div>';
+      '<div class="chat-bubble system"><span class="ai-placeholder">获取字幕中...</span></div>';
 
     fetchSubtitleText({ withTimestamps: true })
       .then((plainText) => {
@@ -375,7 +446,10 @@
         triggerSummary(plainText);
       })
       .catch((err) => {
-        chatContainer.innerHTML = `<div class="chat-bubble system" style="color:#f5222d;">❌ 提取字幕失败: ${escapeHtml(err.message)}</div>`;
+        chatContainer.innerHTML = systemNoticeHTML(
+          "error",
+          "提取字幕失败: " + err.message,
+        );
       });
   }
 

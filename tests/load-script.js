@@ -31,7 +31,6 @@ function loadScriptApi() {
     subtitleBodyToText,
     rankSubtitleUrl,
     escapeHtml,
-    escapeAttr,
     prepareTranscriptForPrompt,
     buildRequestMessages,
     lastModelKey,

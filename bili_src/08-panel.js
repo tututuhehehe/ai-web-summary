@@ -1,16 +1,32 @@
+  // 设置面板开关统一入口:同步 aria-expanded,避免打开/关闭状态与视觉不同步
+  function setSettingsPanelOpen(open) {
+    const box = document.getElementById("ai-panel-settings-container");
+    if (!box) return;
+    box.style.display = open ? "block" : "none";
+    const toggle = document.getElementById("ai-setting-toggle");
+    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) box.scrollTop = 0;
+  }
+
   // 创建整个 AI UI(侧拉常驻按钮 + 对话面板)
   function createAIPanel() {
     if (document.getElementById("bili-ai-panel")) return;
 
-    const minTab = document.createElement("div");
+    const minTab = document.createElement("button");
+    minTab.type = "button";
     minTab.id = "bili-ai-minimized";
-    minTab.innerHTML = `<span>AI总结</span>`;
+    minTab.setAttribute("aria-label", "打开 AI 总结");
+    minTab.title = "打开 AI 总结（可纵向拖动）";
+    minTab.innerHTML =
+      `<span class="ai-minimized-grip" aria-hidden="true"></span>` +
+      `<span class="ai-minimized-icon" aria-hidden="true">${iconSvg("captions")}</span>` +
+      `<span class="ai-minimized-label">AI 总结</span>`;
     document.body.appendChild(minTab);
 
     // 应用保存的拖拽位置(仅上下,始终贴右侧),并限制在可视区内
     function applyMinTabPos(top) {
       if (typeof top !== "number") return;
-      const h = minTab.offsetHeight || 110;
+      const h = minTab.offsetHeight || 128;
       const clamped = Math.max(0, Math.min(top, window.innerHeight - h));
       minTab.style.top = clamped + "px";
       minTab.style.transform = "none";
@@ -72,75 +88,168 @@
 
     const panel = document.createElement("div");
     panel.id = "bili-ai-panel";
+    panel.setAttribute("role", "complementary");
+    panel.setAttribute("aria-label", "AI 总结助手");
     panel.innerHTML = `
-            <div class="ai-panel-header">
-                <div class="ai-panel-header-left">
-                    <span class="ai-panel-title">✨ AI</span>
-                    <select id="ai-model-select" class="ai-model-select" title="切换模型">
-                        <option value="${escapeAttr(aiConfig.model1)}">${escapeHtml(aiConfig.model1)} (主)</option>
-                        ${aiConfig.model2 ? `<option value="${escapeAttr(aiConfig.model2)}">${escapeHtml(aiConfig.model2)} (备)</option>` : ""}
-                    </select>
-                    <span class="ai-refresh-btn" id="ai-refresh-btn" title="重新总结">🔄</span>
+            <header class="ai-panel-header">
+                <div class="ai-panel-header-top">
+                    <div class="ai-panel-header-left">
+                        <span class="ai-brand-icon" aria-hidden="true">${iconSvg("captions")}</span>
+                        <span class="ai-panel-title">AI 总结</span>
+                    </div>
+                    <div class="ai-panel-header-actions">
+                        <button type="button" class="ai-icon-btn ai-refresh-btn" id="ai-refresh-btn" title="重新总结" aria-label="重新总结">${iconSvg("refresh")}</button>
+                        <button type="button" class="ai-icon-btn" id="ai-setting-toggle" title="设置" aria-label="设置" aria-expanded="false" aria-controls="ai-panel-settings-container">${iconSvg("settings")}</button>
+                        <button type="button" class="ai-icon-btn" id="ai-minimize-btn" title="收起到侧边" aria-label="收起到侧边">${iconSvg("minimize")}</button>
+                    </div>
                 </div>
-                <div class="ai-panel-header-actions">
-                    <span class="ai-icon-btn" id="ai-setting-toggle" title="设置">⚙️</span>
-                    <span class="ai-icon-btn" id="ai-minimize-btn" title="收起到侧边">➖</span>
+                <div class="ai-model-row">
+                    <label class="ai-model-label" for="ai-model-select">模型</label>
+                    <select id="ai-model-select" class="ai-model-select" title="切换模型"></select>
                 </div>
-            </div>
+            </header>
 
-            <div class="ai-token-bar" id="ai-token-bar" style="display:none;"></div>
+            <div class="ai-token-bar" id="ai-token-bar" style="display:none;" aria-label="Token 用量"></div>
 
-            <div class="ai-panel-chat" id="ai-panel-chat">
-                <div class="chat-bubble system">准备就绪。</div>
-            </div>
+            <div class="ai-panel-chat" id="ai-panel-chat" role="log" aria-label="AI 对话">${renderChatEmptyState()}</div>
 
-            <div class="ai-panel-settings" id="ai-panel-settings-container">
-                <div style="margin-bottom: 4px; color: var(--text-mute);">服务商与API配置:</div>
-                <div class="ai-settings-row">
-                    <select id="set-provider" class="ai-input" style="width: 38%; padding: 4px;">
+            <section class="ai-panel-settings" id="ai-panel-settings-container" aria-label="设置" style="display:none;">
+                <div class="ai-settings-head">
+                    <div class="ai-settings-title">设置</div>
+                    <div class="ai-settings-sub">修改会自动保存在本地，无需手动提交</div>
+                </div>
+                <div class="ai-field">
+                    <label class="ai-label" for="set-provider">服务商</label>
+                    <select id="set-provider" class="ai-input">
                         <option value="siliconflow" ${aiConfig.provider === "siliconflow" ? "selected" : ""}>硅基流动</option>
-                        <option value="deepseek" ${aiConfig.provider === "deepseek" ? "selected" : ""}>DeepSeek官方</option>
+                        <option value="deepseek" ${aiConfig.provider === "deepseek" ? "selected" : ""}>DeepSeek 官方</option>
                         <option value="aliyun" ${aiConfig.provider === "aliyun" ? "selected" : ""}>阿里云百炼</option>
                         <option value="custom" ${aiConfig.provider === "custom" ? "selected" : ""}>自定义</option>
                     </select>
-                    <div style="flex: 1; display: flex; gap: 6px; align-items: flex-start; min-width: 0;">
-                        <input type="password" id="set-apikey" class="ai-input" style="flex: 1; width: auto; min-width: 0;" value="" autocomplete="new-password" placeholder="${aiConfig.apiKey ? "API Key 已配置，输入新 Key 可替换" : "API Key (sk-...)"}">
-                        <button type="button" id="set-apikey-clear" class="ai-input" style="width: auto; white-space: nowrap; cursor: pointer;" title="清除当前服务商保存的 API Key">清除</button>
+                </div>
+                <div class="ai-field">
+                    <label class="ai-label" for="set-apikey">API Key</label>
+                    <div class="ai-apikey-row">
+                        <input type="password" id="set-apikey" class="ai-input" value="" autocomplete="new-password" placeholder="${aiConfig.apiKey ? "API Key 已配置，输入新 Key 可替换" : "API Key (sk-...)"}">
+                        <button type="button" id="set-apikey-clear" class="ai-btn-ghost" title="清除当前服务商保存的 API Key">清除</button>
+                    </div>
+                    <div class="ai-hint">仅保存在本地用户脚本管理器中，不会上传到其他服务器。</div>
+                </div>
+                <div class="ai-field" id="set-endpoint-row" style="display: ${aiConfig.provider === "custom" ? "block" : "none"};">
+                    <label class="ai-label" for="set-endpoint">Endpoint</label>
+                    <input type="text" id="set-endpoint" class="ai-input" value="${escapeHtml(aiConfig.endpoint)}" placeholder="https://api.openai.com/v1/chat/completions">
+                    <div class="ai-hint">请填写完整的 Chat Completions 地址，例如 https://api.openai.com/v1/chat/completions</div>
+                </div>
+                <div class="ai-field">
+                    <div class="ai-label-row">
+                        <span class="ai-label">模型</span>
+                        <span class="ai-hint-inline">主模型 / 备用模型</span>
+                    </div>
+                    <div class="ai-settings-row">
+                        <input type="text" id="set-model1" class="ai-input" aria-label="主模型" value="${escapeHtml(aiConfig.model1)}" placeholder="主模型">
+                        <input type="text" id="set-model2" class="ai-input" aria-label="备用模型" value="${escapeHtml(aiConfig.model2)}" placeholder="备用模型">
                     </div>
                 </div>
-                <input type="text" id="set-endpoint" class="ai-input" value="${escapeAttr(aiConfig.endpoint)}" placeholder="https://api.openai.com/v1/chat/completions" style="display: ${aiConfig.provider === "custom" ? "block" : "none"};">
-                <div id="set-endpoint-hint" style="display: ${aiConfig.provider === "custom" ? "block" : "none"}; color: var(--text-faint); font-size: 11px; margin: 2px 0 4px 0;">请填写完整的 Chat Completions 地址,例如:https://api.openai.com/v1/chat/completions</div>
-
-                <div class="ai-settings-row">
-                    <input type="text" id="set-model1" class="ai-input" value="${escapeAttr(aiConfig.model1)}" placeholder="主模型">
-                    <input type="text" id="set-model2" class="ai-input" value="${escapeAttr(aiConfig.model2)}" placeholder="备用模型">
-                </div>
-                <div id="set-thinking-row" style="margin: 4px 0 8px 0; display: ${aiConfig.provider === "custom" ? "none" : "block"};">
-                    <label style="color:var(--text); font-size:12px; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                <div class="ai-field" id="set-thinking-row" style="display: ${aiConfig.provider === "custom" ? "none" : "block"};">
+                    <label class="ai-check" for="set-thinking">
                         <input type="checkbox" id="set-thinking" ${aiConfig.thinking ? "checked" : ""}>
-                        开启思考模式 (Reasoning)
+                        <span>开启思考模式 (Reasoning)</span>
                     </label>
                 </div>
-                <div id="set-extrabody-row" style="margin: 4px 0 8px 0; display: ${aiConfig.provider === "custom" ? "block" : "none"};">
-                    <div style="color: var(--text-mute); font-size: 12px; margin-bottom: 4px;">额外请求参数 extra_body (JSON,可选):</div>
-                    <textarea id="set-extrabody" class="ai-input" style="height: 60px; resize: vertical; margin-bottom: 0; font-family: monospace; font-size: 12px;" placeholder='例如:{"enable_thinking": true} 或 {"thinking": {"type": "disabled"}} 或 {"reasoning_effort": "high"}'>${escapeHtml(aiConfig.extraBody || "")}</textarea>
-                    <div style="color: var(--text-faint); font-size: 11px; margin-top: 3px;">关闭思考:通义/硅基流动用 <code>enable_thinking</code>，DeepSeek/Kimi 系用 <code>{"thinking": {"type": "disabled"}}</code>。</div>
-                    <div id="set-extrabody-err" style="display:none; color: var(--err, #d9363e); font-size: 11px; margin-top: 4px;"></div>
+                <div class="ai-field" id="set-extrabody-row" style="display: ${aiConfig.provider === "custom" ? "block" : "none"};">
+                    <label class="ai-label" for="set-extrabody">额外请求参数 extra_body (JSON，可选)</label>
+                    <textarea id="set-extrabody" class="ai-input ai-code-input" placeholder='例如:{"enable_thinking": true} 或 {"thinking": {"type": "disabled"}} 或 {"reasoning_effort": "high"}'>${escapeHtml(aiConfig.extraBody || "")}</textarea>
+                    <div class="ai-hint">关闭思考：通义 / 硅基流动用 <code>enable_thinking</code>，DeepSeek / Kimi 系用 <code>{"thinking": {"type": "disabled"}}</code>。</div>
+                    <div id="set-extrabody-err" class="ai-field-error" style="display:none;" role="alert"></div>
                 </div>
-                <div style="margin: 0 0 4px 0; color: var(--text-mute);">自定义总结 Prompt:</div>
-                <textarea id="set-prompt" class="ai-input" style="height: 110px; resize: vertical; margin-bottom: 0;" placeholder="要求 AI 如何进行总结...">${escapeHtml(aiConfig.prompt || "")}</textarea>
-                <div style="margin-top: 4px; color: var(--text-faint); font-size: 11px;">提示:可在 Prompt 中使用 <code>{{video_title}}</code> 占位符,总结时会自动替换为当前视频标题。</div>
-                <div style="margin-top: 6px; color: var(--text-faint); font-size: 11px; text-align: center;">再次点击 ⚙️ 即可保存并关闭设置</div>
-            </div>
+                <div class="ai-field">
+                    <label class="ai-label" for="set-prompt">自定义总结 Prompt</label>
+                    <textarea id="set-prompt" class="ai-input ai-prompt-input" placeholder="要求 AI 如何进行总结...">${escapeHtml(aiConfig.prompt || "")}</textarea>
+                    <div class="ai-hint">可在 Prompt 中使用 <code>{{video_title}}</code> 占位符，总结时会自动替换为当前视频标题。</div>
+                </div>
+                <div class="ai-settings-foot">再次点击右上角设置按钮即可保存并关闭</div>
+            </section>
 
             <div class="ai-panel-input-area">
                 <div class="ai-chat-inputwrap">
-                    <textarea id="ai-chat-textarea" class="ai-chat-textarea" placeholder="向 AI 提问关于视频的内容..."></textarea>
+                    <textarea id="ai-chat-textarea" class="ai-chat-textarea" rows="1" placeholder="向 AI 提问关于视频的内容..." aria-label="向 AI 提问"></textarea>
                 </div>
-                <button id="ai-chat-send" class="ai-chat-send" title="发送">↑</button>
+                <button type="button" id="ai-chat-send" class="ai-chat-send" title="发送" aria-label="发送">${iconSvg("send")}</button>
+            </div>
+            <div class="ai-panel-resizer" id="ai-panel-resizer" role="separator" aria-orientation="horizontal" aria-label="上下拖动调整面板高度" tabindex="0" title="上下拖动调整高度">
+                <span class="ai-panel-resizer-grip" aria-hidden="true"></span>
             </div>
         `;
     document.body.appendChild(panel);
+    initChatScrollPinning();
+
+    // 面板只允许纵向调整高度:拖动底部手柄或聚焦后按 ↑ / ↓ 键
+    const PANEL_MIN_HEIGHT = 320;
+    const PANEL_HEIGHT_KEY = "aiPanelHeight";
+    const resizer = document.getElementById("ai-panel-resizer");
+    function getPanelHeightBounds() {
+      const max = Math.max(PANEL_MIN_HEIGHT, window.innerHeight - 32);
+      return { min: Math.min(PANEL_MIN_HEIGHT, max), max };
+    }
+    let storedPanelHeight = GM_getValue(PANEL_HEIGHT_KEY, null);
+    function applyPanelHeight(height, persist) {
+      if (typeof height !== "number" || !isFinite(height)) return;
+      const bounds = getPanelHeightBounds();
+      const next = Math.round(
+        Math.max(bounds.min, Math.min(height, bounds.max)),
+      );
+      panel.style.setProperty("--panel-height", next + "px");
+      resizer.setAttribute("aria-valuemin", bounds.min);
+      resizer.setAttribute("aria-valuemax", bounds.max);
+      resizer.setAttribute("aria-valuenow", next);
+      if (persist) {
+        storedPanelHeight = next;
+        GM_setValue(PANEL_HEIGHT_KEY, next);
+      }
+    }
+    if (typeof storedPanelHeight === "number") {
+      applyPanelHeight(storedPanelHeight, false);
+    }
+    window.addEventListener("resize", () => {
+      if (typeof storedPanelHeight === "number") {
+        applyPanelHeight(storedPanelHeight, false);
+      }
+    });
+    let resizingPanel = false;
+    let resizeStartY = 0;
+    let resizeStartHeight = 0;
+    resizer.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      resizingPanel = true;
+      resizeStartY = e.clientY;
+      resizeStartHeight = panel.getBoundingClientRect().height;
+      resizer.classList.add("is-resizing");
+      panel.classList.add("is-resizing");
+      resizer.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    resizer.addEventListener("pointermove", (e) => {
+      if (!resizingPanel) return;
+      applyPanelHeight(resizeStartHeight + (e.clientY - resizeStartY), false);
+    });
+    function endPanelResize(e) {
+      if (!resizingPanel) return;
+      resizingPanel = false;
+      resizer.classList.remove("is-resizing");
+      panel.classList.remove("is-resizing");
+      if (resizer.hasPointerCapture(e.pointerId)) {
+        resizer.releasePointerCapture(e.pointerId);
+      }
+      applyPanelHeight(panel.getBoundingClientRect().height, true);
+    }
+    resizer.addEventListener("pointerup", endPanelResize);
+    resizer.addEventListener("pointercancel", endPanelResize);
+    resizer.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const current = panel.getBoundingClientRect().height;
+      applyPanelHeight(current + (e.key === "ArrowDown" ? 32 : -32), true);
+    });
 
     // 用 JS 直接回填 textarea 值，绕开 HTML 解析对“标签内容”的处理（前导换行被剔除、
     // 实体被解码等），保证 textarea 显示值与存储值逐字节一致，避免保存时误判为“未变更”。
@@ -166,29 +275,9 @@
       GM_setValue(providerKey(CONFIG_DICT.apiKey.key, provider), "");
       resetApiKeyInput();
       updateChatSendButtonState();
-      showInfoBar("✅ API Key 已清除", "success", 1200);
+      showInfoBar("API Key 已清除", "success", 1200);
     });
     resetApiKeyInput();
-
-    // 为 span 图标按钮补充基础可访问性:可聚焦、可用 Enter/Space 触发。
-    [
-      [minTab, "打开 AI 总结"],
-      [document.getElementById("ai-refresh-btn"), "重新总结"],
-      [document.getElementById("ai-setting-toggle"), "设置"],
-      [document.getElementById("ai-minimize-btn"), "收起到侧边"],
-    ].forEach(([el, label]) => {
-      if (!el) return;
-      el.setAttribute("role", "button");
-      el.setAttribute("tabindex", "0");
-      el.setAttribute("aria-label", label);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          el.click();
-        }
-      });
-    });
-
 
     // 设置栏:服务商切换事件绑定
     const provSelect = document.getElementById("set-provider");
@@ -199,6 +288,7 @@
       const m1Input = document.getElementById("set-model1");
       const m2Input = document.getElementById("set-model2");
       const ebInput = document.getElementById("set-extrabody");
+      const epRow = document.getElementById("set-endpoint-row");
       const thinkRow = document.getElementById("set-thinking-row");
       const ebRow = document.getElementById("set-extrabody-row");
 
@@ -238,9 +328,7 @@
 
       // 4) 自定义服务商:显示 endpoint + extra_body,隐藏思考勾选;其余相反
       const isCustom = target === "custom";
-      epInput.style.display = isCustom ? "block" : "none";
-      const epHint = document.getElementById("set-endpoint-hint");
-      if (epHint) epHint.style.display = isCustom ? "block" : "none";
+      epRow.style.display = isCustom ? "block" : "none";
       ebRow.style.display = isCustom ? "block" : "none";
       thinkRow.style.display = isCustom ? "none" : "block";
 
@@ -257,9 +345,13 @@
       const err = document.getElementById("set-extrabody-err");
       if (!eb || !err) return true;
       const val = eb.value.trim();
-      if (!val) {
+      const clearError = () => {
         err.style.display = "none";
-        eb.style.borderColor = "";
+        eb.classList.remove("is-invalid");
+        eb.removeAttribute("aria-invalid");
+      };
+      if (!val) {
+        clearError();
         return true;
       }
       try {
@@ -271,13 +363,13 @@
         ) {
           throw new Error("需为 JSON 对象");
         }
-        err.style.display = "none";
-        eb.style.borderColor = "";
+        clearError();
         return true;
       } catch (e) {
-        err.textContent = "⚠️ JSON 格式错误:" + e.message;
+        err.textContent = "JSON 格式错误: " + e.message;
         err.style.display = "block";
-        eb.style.borderColor = "#d9363e";
+        eb.classList.add("is-invalid");
+        eb.setAttribute("aria-invalid", "true");
         return false;
       }
     }
@@ -286,37 +378,28 @@
       .addEventListener("input", validateExtraBody);
     validateExtraBody(); // 初始校验一次
 
-    // 单字段即时持久化:某设置输入失焦(复选框为 change)时,只在该字段较 aiConfig
-    // 有实际改动时写回 aiConfig 并按其存储策略持久化。这样「改动后直接刷新」也不丢,
-    // 与服务商切换的即时持久化时序保持一致,无需等到点齿轮关闭设置。
-    function saveField(k) {
-      const config = CONFIG_DICT[k];
-      if (!config) return false;
-      const el = document.getElementById(config.el);
-      if (!el) return false;
-
+    function getCurrentProvider() {
       const provEl = document.getElementById(CONFIG_DICT.provider.el);
-      const curProvider = provEl ? provEl.value : aiConfig.provider;
+      return provEl ? provEl.value : aiConfig.provider;
+    }
 
-      // 已保存的 API Key 不存在于 DOM 中。只有用户输入新的非空 Key 时才覆盖；
-      // 空输入保持原值，删除操作由独立的“清除”按钮负责。
+    // 把单个字段从表单写回 aiConfig 并按存储策略持久化；返回是否发生了变更
+    function persistField(k, el, curProvider) {
+      const config = CONFIG_DICT[k];
+      if (!config || !el) return false;
       if (k === "apiKey") {
         const dirty = el.dataset.dirty === "true";
         const newKey = el.value.trim();
-        if (!dirty || !newKey || newKey === aiConfig.apiKey) {
-          resetApiKeyInput();
-          return false;
+        const changed = dirty && !!newKey && newKey !== aiConfig.apiKey;
+        if (changed) {
+          aiConfig.apiKey = newKey;
+          GM_setValue(providerKey(config.key, curProvider), newKey);
         }
-        aiConfig.apiKey = newKey;
-        GM_setValue(providerKey(config.key, curProvider), newKey);
         resetApiKeyInput();
-        updateChatSendButtonState();
-        showInfoBar("✅ API Key 已保存", "success", 900);
-        return true;
+        return changed;
       }
-
       const newVal = config.isCheckbox ? el.checked : el.value;
-      if (newVal === aiConfig[k]) return false; // 无改动不写、不提示
+      if (newVal === aiConfig[k]) return false;
       aiConfig[k] = newVal;
       if (config.perProvider) {
         // endpoint 对 aliyun/deepseek/siliconflow 为固定值,无需存储;其余按服务商后缀存
@@ -326,10 +409,23 @@
       } else {
         GM_setValue(config.key, newVal);
       }
-      // 受影响的 UI 即时刷新
-      if (k === "model1" || k === "model2") refreshModelSelect();
-      showInfoBar("✅ 已保存", "success", 900);
       return true;
+    }
+
+    // 单字段即时持久化:某设置输入失焦(复选框为 change)时,只在该字段较 aiConfig
+    // 有实际改动时写回 aiConfig 并按其存储策略持久化。
+    function saveField(k) {
+      const config = CONFIG_DICT[k];
+      if (!config) return;
+      const el = document.getElementById(config.el);
+      if (!persistField(k, el, getCurrentProvider())) return;
+      if (k === "apiKey") {
+        updateChatSendButtonState();
+        showInfoBar("API Key 已保存", "success", 900);
+        return;
+      }
+      if (k === "model1" || k === "model2") refreshModelSelect();
+      showInfoBar("已保存", "success", 900);
     }
 
     // 文本类输入「失焦即保存」;复选框用 change(失焦语义不直观)。
@@ -450,44 +546,13 @@
     // 保存设置:读取面板表单写回 aiConfig 并持久化。仅在确实有改动时写入,返回是否发生了变更
     function saveSettings() {
       let changed = false;
-      // 当前面板选中的服务商(决定 perProvider 项存到哪个后缀)
-      const provEl = document.getElementById(CONFIG_DICT.provider.el);
-      const curProvider = provEl ? provEl.value : aiConfig.provider;
+      const curProvider = getCurrentProvider();
       for (let k in CONFIG_DICT) {
-        const config = CONFIG_DICT[k];
-        const el = document.getElementById(config.el);
-        if (!el) continue;
-
-        // API Key 不参与普通表单回填和空值保存。只有用户输入新的非空值才覆盖；
-        // 否则继续保留 GM 存储中的现有 Key。
-        if (k === "apiKey") {
-          const dirty = el.dataset.dirty === "true";
-          const newKey = el.value.trim();
-          if (dirty && newKey && newKey !== aiConfig.apiKey) {
-            aiConfig.apiKey = newKey;
-            GM_setValue(providerKey(config.key, curProvider), newKey);
-            changed = true;
-          }
-          resetApiKeyInput();
-          continue;
-        }
-
-        const newVal = config.isCheckbox ? el.checked : el.value;
-        if (newVal === aiConfig[k]) continue;
-        aiConfig[k] = newVal;
-        if (config.perProvider) {
-          // endpoint 对 aliyun/deepseek/siliconflow 为固定值,无需存储;其余按服务商后缀存
-          if (!(k === "endpoint" && curProvider !== "custom")) {
-            GM_setValue(providerKey(config.key, curProvider), newVal);
-          }
-        } else {
-          GM_setValue(config.key, newVal);
-        }
-        changed = true;
+        const el = document.getElementById(CONFIG_DICT[k].el);
+        if (el && persistField(k, el, curProvider)) changed = true;
       }
-
       if (changed) {
-        refreshModelSelect(); // 模型名可能变了，重建下拉并恢复最后选中项
+        refreshModelSelect();
         updateChatSendButtonState();
       }
       return changed;
@@ -497,20 +562,19 @@
       const box = document.getElementById("ai-panel-settings-container");
       if (isElHidden(box)) return;
       const changed = saveSettings();
-      box.style.display = "none";
-      if (changed) showInfoBar("✅ 设置已保存", "success", 1200);
+      setSettingsPanelOpen(false);
+      if (changed) showInfoBar("设置已保存", "success", 1200);
     }
 
     document
       .getElementById("ai-setting-toggle")
       .addEventListener("click", () => {
         const box = document.getElementById("ai-panel-settings-container");
-        // 初始隐藏由 CSS 类控制,内联 style.display 为空;isElHidden 会处理该回退
         const isOpen = !isElHidden(box);
         if (isOpen) {
           closeSettings();
         } else {
-          box.style.display = "block";
+          setSettingsPanelOpen(true);
         }
       });
 
@@ -552,6 +616,7 @@
       .getElementById("ai-model-select")
       .addEventListener("change", function () {
         GM_setValue(lastModelKey(aiConfig.provider), this.value);
+        this.title = this.value ? `切换模型：${this.value}` : "切换模型";
       });
     refreshModelSelect(); // 恢复上次选中的模型
 
