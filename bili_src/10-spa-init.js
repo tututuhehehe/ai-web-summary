@@ -23,6 +23,7 @@
       // 50ms 延时清空逻辑抹掉。bili_ai_url_change 在 pushState 后同步派发。
       if (location.href === lastUrl) return;
       lastUrl = location.href;
+      document.getElementById("bili-subtitle-range-dialog")?.close();
       const isVideoPage =
         location.href.includes("/video/") ||
         location.href.includes("/bangumi/play/");
@@ -64,10 +65,10 @@
 
         // 切换视频时若面板未收起,自动收起回侧栏
         const aiPanel = document.getElementById("bili-ai-panel");
-        const minTab = document.getElementById("bili-ai-minimized");
-        if (aiPanel && minTab && !isElHidden(aiPanel)) {
+        const dock = document.getElementById("bili-ai-dock");
+        if (aiPanel && dock && !isElHidden(aiPanel)) {
           aiPanel.style.display = "none";
-          minTab.style.display = "flex";
+          dock.style.display = "";
         }
       }, 50);
     });

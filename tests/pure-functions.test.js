@@ -125,6 +125,36 @@ test("formatSubtitleTranscript 每隔约 15 秒保留真实锚点，复制文本
   assert.equal(copy.anchors.size, 0);
 });
 
+test("parseSubtitleTime 支持秒数、短时间及长视频时间，留空使用默认边界", () => {
+  assert.equal(api.parseSubtitleTime(" 90 "), 90);
+  assert.equal(api.parseSubtitleTime("1:30"), 90);
+  assert.equal(api.parseSubtitleTime("1：02：03"), 3723);
+  assert.equal(api.parseSubtitleTime("75:00"), 4500);
+  assert.equal(api.parseSubtitleTime(" ", 0), 0);
+  assert.equal(api.parseSubtitleTime("", Infinity), Infinity);
+  for (const invalid of ["-1", "1:60", "1:60:00", "1::2", "2.5", "1:00:00:00", "9007199254740992"]) {
+    assert.ok(Number.isNaN(api.parseSubtitleTime(invalid)), invalid);
+  }
+});
+
+test("formatSubtitleTranscript 区间复制保留重叠整句，不添加时间戳", () => {
+  const body = [
+    { from: 0, to: 5, content: "起点" },
+    { from: 5.3, to: 7.9, content: "跨开始边界" },
+    { from: 10, content: "只有起点" },
+    { from: 14.9, to: 17, content: "跨结束边界" },
+    { from: 15, to: 18, content: "刚到结束时间" },
+    { from: 20, to: 22, content: "末尾" },
+  ];
+
+  const text = (start, end) => api.formatSubtitleTranscript(body, { range: { start, end } }).text;
+  assert.equal(text(6, 15), "跨开始边界\n只有起点\n跨结束边界");
+  assert.equal(text(0, 5), "起点");
+  assert.equal(text(5, 6), "跨开始边界");
+  assert.equal(text(18, Infinity), "末尾");
+  assert.equal(text(22, 25), "");
+});
+
 test("rankSubtitleUrl 优先中文字幕与正文", () => {
   const chineseJson = api.rankSubtitleUrl(
     "https://example.com/subtitle/zh-hans/1.json?lan=zh",
@@ -200,6 +230,16 @@ test("withSummaryRules 添加短列表要求、替换旧引用规则，保留用
     assert.ok(!updated.includes(oldRule));
     assert.equal(api.withSummaryRules(updated), updated);
   }
+});
+
+test("withSummaryRules 已保存的分条与句尾引用规则更新为新版且不重复", () => {
+  const current = api.withSummaryRules("保留我的文字");
+  const [list, timestamp, custom] = current.split("\n\n");
+  const oldList = list.replace("核心解释、示例", "核心解释、支撑依据、示例");
+  const oldTimestamp = timestamp + "。并列结论分条，各自引用；背景和过渡只写正文。字幕依据不足时明确说明。";
+  assert.equal(api.withSummaryRules(`${oldList}\n\n${oldTimestamp}\n\n${custom}`), current);
+  const duplicated = api.withSummaryRules(`${oldList}\n${oldTimestamp}\n${list}\n${timestamp}\n${custom}`);
+  assert.equal(duplicated, `${list}\n${timestamp}\n${custom}`);
 });
 
 test("buildSummaryMessages 自定义模板进 system，实际标题替换占位符，首条 user 只放字幕", () => {

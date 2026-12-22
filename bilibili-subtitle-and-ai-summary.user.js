@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         B站字幕获取与AI总结助手
 // @namespace    https://github.com/tututuhehehe/ai-web-summary
-// @version      1.2.6
+// @version      1.2.7
 // @author       limoon
 // @description  B站 bilibili 视频 番剧 字幕 总结 摘要 AI助手 DeepSeek
 // @description:en  Bilibili video subtitle summary AI assistant (DeepSeek/OpenAI)
@@ -57,25 +57,34 @@
 
   const SUMMARY_TIMESTAMP_RULE =
     "【时间戳引用】每条结论性陈述的句尾只附一个时间戳，原样取自最能直接支撑该结论的字幕片段开头。格式：结论。[MM:SS]（长视频保留 [HH:MM:SS]）";
-  const LEGACY_SUMMARY_TIMESTAMP_RULES = [
-    "【时间戳引用】总结中，每条有明确出处的核心结论或关键依据都要在句首原样引用一个最相关的字幕时间戳（[MM:SS] 或 [HH:MM:SS]）。标记是其后字幕片段的起点。没有明确出处就省略，不得估算时间，不写成链接或代码。追问涉及具体片段时也按此格式引用。",
-    "【时间戳引用】每句结论写完后，都要在句尾原样附上一处或多处能支撑这句结论的字幕时间戳（[MM:SS] 或 [HH:MM:SS]），多个时间戳用空格分隔，不另起一行。时间戳是其后字幕片段的起点。找不到出处就说明字幕依据不足，不编造结论或时间戳。追问涉及具体片段时也在句尾引用，不写成链接或代码。",
-  ];
-
   const SUMMARY_LIST_RULE =
     "【分条与篇幅】优先用 Markdown 列表。核心结论和操作步骤用有序列表（1.、2.）；核心解释、示例或补充细节用无序列表（-）。每项只讲一个信息点，尽量一句话，正文建议不超过 40 字，最多 50 字（时间戳不计，较严的既有字数限制优先）。";
 
+  const LEGACY_MULTIPLE_TIMESTAMP_RULE =
+    "【时间戳引用】每句结论写完后，都要在句尾原样附上一处或多处能支撑这句结论的字幕时间戳（[MM:SS] 或 [HH:MM:SS]），多个时间戳用空格分隔，不另起一行。时间戳是其后字幕片段的起点。找不到出处就说明字幕依据不足，不编造结论或时间戳。追问涉及具体片段时也在句尾引用，不写成链接或代码。";
+  const LEGACY_LIST_RULE = SUMMARY_LIST_RULE.replace("核心解释、示例", "核心解释、支撑依据、示例");
+  const LEGACY_SUMMARY_RULES = new Map([
+    ["【时间戳引用】总结中，每条有明确出处的核心结论或关键依据都要在句首原样引用一个最相关的字幕时间戳（[MM:SS] 或 [HH:MM:SS]）。标记是其后字幕片段的起点。没有明确出处就省略，不得估算时间，不写成链接或代码。追问涉及具体片段时也按此格式引用。", SUMMARY_TIMESTAMP_RULE],
+    [LEGACY_MULTIPLE_TIMESTAMP_RULE, SUMMARY_TIMESTAMP_RULE],
+    [LEGACY_MULTIPLE_TIMESTAMP_RULE.replace("找不到出处", "独立结论之间留一个空行。找不到出处"), SUMMARY_TIMESTAMP_RULE],
+    [`${SUMMARY_TIMESTAMP_RULE}。并列结论分条，各自引用；背景和过渡只写正文。字幕依据不足时明确说明。`, SUMMARY_TIMESTAMP_RULE],
+    [LEGACY_LIST_RULE, SUMMARY_LIST_RULE],
+    [`${LEGACY_LIST_RULE}解释、每处依据和必要补充各自成项；超过篇幅就拆分或删掉次要信息，不把多个点挤在一条。各项之间留一个空行。`, SUMMARY_LIST_RULE],
+  ]);
+
   function withSummaryRules(prompt, includeTimestamps = true) {
-    let updated = prompt;
-    for (const rule of LEGACY_SUMMARY_TIMESTAMP_RULES) {
-      updated = updated.replace(
-        rule,
-        updated.includes(SUMMARY_TIMESTAMP_RULE) ? "" : SUMMARY_TIMESTAMP_RULE,
-      );
-    }
+    const seen = new Set();
+    const updated = prompt.split("\n").flatMap((line) => {
+      const text = line.trim();
+      const rule = LEGACY_SUMMARY_RULES.get(text) ?? text;
+      if (rule !== SUMMARY_LIST_RULE && rule !== SUMMARY_TIMESTAMP_RULE) return [line];
+      if (seen.has(rule)) return [];
+      seen.add(rule);
+      return [rule];
+    }).join("\n");
     return [
-      !updated.includes(SUMMARY_LIST_RULE) && SUMMARY_LIST_RULE,
-      includeTimestamps && !updated.includes(SUMMARY_TIMESTAMP_RULE) && SUMMARY_TIMESTAMP_RULE,
+      !seen.has(SUMMARY_LIST_RULE) && SUMMARY_LIST_RULE,
+      includeTimestamps && !seen.has(SUMMARY_TIMESTAMP_RULE) && SUMMARY_TIMESTAMP_RULE,
       updated,
     ].filter(Boolean).join("\n\n");
   }
@@ -432,16 +441,10 @@
 
   function addGlobalStyles() {
     if (document.getElementById("bili-ai-style")) return;
-    // 读取保存的侧栏位置,直接作为初始定位写进 CSS,避免首帧先居中再跳转的闪烁
-    const savedTop = GM_getValue("minTabTop", null);
-    const minTabPos =
-      typeof savedTop === "number"
-        ? `top: ${savedTop}px; transform: none;`
-        : `top: 50%; transform: translateY(-50%);`;
     const style = document.createElement("style");
     style.id = "bili-ai-style";
     style.textContent = `
-            #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar {
+            #bili-ai-panel, #bili-ai-dock, #bili-subtitle-range-dialog, .bilibili-subtitle-infobar {
                 --bg: #17181c;
                 --bg-elev: #1c1d22;
                 --bg-bubble-hover: #262830;
@@ -479,7 +482,7 @@
                 color-scheme: dark;
             }
             @media (prefers-color-scheme: light) {
-                #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar {
+                #bili-ai-panel, #bili-ai-dock, #bili-subtitle-range-dialog, .bilibili-subtitle-infobar {
                     --bg: #ffffff;
                     --bg-elev: #f7f8fa;
                     --bg-bubble-hover: #eceff3;
@@ -516,16 +519,25 @@
             }
 
             #bili-ai-panel, #bili-ai-panel *, #bili-ai-panel *::before, #bili-ai-panel *::after,
-            #bili-ai-minimized, #bili-ai-minimized *,
+            #bili-ai-dock, #bili-ai-dock *, #bili-subtitle-range-dialog, #bili-subtitle-range-dialog *,
             .bilibili-subtitle-infobar, .bilibili-subtitle-infobar *,
             .bilibili-subtitle-actions, .bili-copy-btn {
                 box-sizing: border-box;
             }
 
             /* ---------- 常驻侧边入口 ---------- */
+            #bili-ai-dock {
+                --tab-height: 124px;
+                --copy-size: 44px;
+                --dock-gap: 8px;
+                position: fixed; right: 0;
+                top: clamp(0px, var(--bili-dock-top, calc(50% - var(--tab-height) / 2)),
+                    calc(100dvh - var(--tab-height) - var(--copy-size) - var(--dock-gap) - 4px));
+                display: flex; flex-direction: column; align-items: center; gap: var(--dock-gap);
+                z-index: 2147483646;
+            }
             #bili-ai-minimized {
-                position: fixed; right: 0; ${minTabPos}
-                width: 44px; height: 124px; margin: 0; padding: 0 0 4px;
+                width: 44px; height: var(--tab-height); margin: 0; padding: 0 0 4px;
                 appearance: none; -webkit-appearance: none;
                 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
                 background: var(--bg-elev); color: var(--text);
@@ -533,7 +545,6 @@
                 box-shadow: -6px 4px 20px var(--shadow);
                 font-family: var(--font);
                 cursor: grab; user-select: none;
-                z-index: 2147483646;
                 transition: background-color 0.14s ease, border-color 0.14s ease;
             }
             #bili-ai-minimized:hover { background: var(--bg-bubble-hover); border-color: var(--border-3); }
@@ -545,6 +556,38 @@
                 color: var(--text-2); font-family: var(--font); font-size: 12px; font-weight: 600;
                 line-height: 1.2; letter-spacing: 3px; writing-mode: vertical-lr; text-align: center;
             }
+
+            #bili-subtitle-range-btn {
+                width: var(--copy-size); height: var(--copy-size); margin: 0; padding: 0;
+                display: grid; place-items: center; border: 1px solid var(--border-2); border-radius: 50%;
+                background: var(--bg-elev); color: var(--accent-text);
+                box-shadow: -4px 4px 16px var(--shadow); cursor: pointer;
+            }
+            #bili-subtitle-range-btn:hover { background: var(--bg-bubble-hover); border-color: var(--border-3); }
+            #bili-subtitle-range-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+
+            /* ---------- 字幕区间弹窗 ---------- */
+            #bili-subtitle-range-dialog {
+                width: min(24rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+                margin: auto; padding: 20px; overflow: auto;
+                background: var(--bg); color: var(--text); font: 14px/1.5 var(--font);
+                border: 1px solid var(--border-2); border-radius: var(--radius); box-shadow: var(--panel-shadow);
+            }
+            #bili-subtitle-range-dialog:modal { overscroll-behavior: contain; }
+            #bili-subtitle-range-dialog::backdrop {
+                background: rgba(0, 0, 0, 0.48); backdrop-filter: blur(4px);
+                overflow: hidden; overscroll-behavior: contain;
+            }
+            #bili-subtitle-range-dialog h1 { margin: 0 0 4px; font-size: 1.125rem; color: var(--text-strong); }
+            #bili-range-hint { margin: 0 0 16px; color: var(--text-mute); }
+            #bili-subtitle-range-dialog .ai-label { font-size: 0.875rem; }
+            #bili-subtitle-range-dialog .ai-input { min-height: 48px; font-size: 1rem; }
+            #bili-subtitle-range-dialog button { min-height: 48px; width: auto; font-size: 0.875rem; }
+            #bili-subtitle-range-dialog :where(input, button):focus-visible {
+                outline: 2px solid var(--focus); outline-offset: 2px;
+            }
+            .bili-range-actions { display: flex; justify-content: flex-end; gap: 8px; }
+            .bili-range-status { margin: 8px 0 0; min-height: 1.5em; color: var(--text-mute); }
 
             /* ---------- 面板外壳 ---------- */
             #bili-ai-panel {
@@ -974,7 +1017,7 @@
                 .ai-panel-resizer, .ai-panel-resizer-x { display: none; }
             }
             @media (forced-colors: active) {
-                #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar { border: 1px solid CanvasText; }
+                #bili-ai-panel, #bili-ai-dock button, #bili-subtitle-range-dialog, .bilibili-subtitle-infobar { border: 1px solid CanvasText; }
                 .ai-chat-send, .ai-icon-btn, .ai-btn-ghost, .ai-regen-btn, .bili-copy-btn { border: 1px solid ButtonText; }
             }
         `;
@@ -1139,18 +1182,32 @@
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
+  function parseSubtitleTime(value, fallback) {
+    const text = value.trim().replace(/：/g, ":");
+    if (!text) return fallback;
+    if (!/^\d+(?::[0-5]?\d){0,2}$/.test(text)) return NaN;
+    const seconds = text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+    return Number.isSafeInteger(seconds) ? seconds : NaN;
+  }
+
   const SUBTITLE_ANCHOR_INTERVAL_SECONDS = 15;
 
-  function formatSubtitleTranscript(body, { withTimestamps = false } = {}) {
+  function formatSubtitleTranscript(body, { withTimestamps = false, range } = {}) {
     let text = "";
     let nextAnchorAt = 0;
     const anchors = new Map();
     for (const item of body) {
+      const from = item?.from;
+      if (range) {
+        const to = item?.to;
+        // 字幕与区间有交集就复制整句；缺少结束时间时按字幕起点判断。
+        if (!Number.isFinite(from) || from >= range.end ||
+            (Number.isFinite(to) && to > from ? to <= range.start : from < range.start)) continue;
+      }
       const content = String(item?.content ?? "").trim();
       if (!content) continue;
       if (text) text += "\n";
 
-      const from = item?.from;
       if (withTimestamps && Number.isFinite(from) && from >= nextAnchorAt) {
         const label = formatSubtitleTime(from);
         anchors.set(label, { offset: text.length, seconds: Math.floor(from) });
@@ -1184,9 +1241,8 @@
     return score;
   }
 
-  // 使用 GM_xmlhttpRequest 下载单个字幕 URL 并转成字幕文本(避免 *.bilibili.com 对
-  // *.hdslb.com 的跨域限制)。解析失败/内容为空/HTTP 异常时 reject,由上层继续尝试下一个候选。
-  function fetchSubtitleFromUrl(url, options) {
+  // 使用 GM_xmlhttpRequest 下载字幕并验证正文，避免 *.hdslb.com 的跨域限制。
+  function fetchSubtitleBodyFromUrl(url) {
     return new Promise((resolve, reject) => {
       GM_xmlhttpRequest({
         method: "GET",
@@ -1204,12 +1260,12 @@
             if (typeof data === "string") data = JSON.parse(data);
             else if (data == null && response.responseText)
               data = JSON.parse(response.responseText);
-            const transcript = formatSubtitleTranscript(getSubtitleBody(data), options);
-            if (!transcript.text) {
+            const body = getSubtitleBody(data);
+            if (!body.some((item) => String(item?.content ?? "").trim())) {
               reject(new Error("字幕内容为空"));
               return;
             }
-            resolve(transcript);
+            resolve(body);
           } catch (e) {
             reject(new Error("字幕解析失败: " + e.message));
           }
@@ -1245,6 +1301,7 @@
     let lastErr = null;
     let triedCount = 0;
     for (const url of ordered) {
+      if (options.isCurrent && !options.isCurrent()) throw new Error("已取消字幕提取");
       if (Date.now() > deadline) {
         // 已超总上限:剩余候选全部失败,语义化报错(上层据此区分"无字幕"提示)
         lastErr = new Error(`字幕获取超时(已尝试 ${triedCount} 组候选均不可用,本视频可能无字幕)`);
@@ -1252,7 +1309,9 @@
       }
       triedCount++;
       try {
-        return await fetchSubtitleFromUrl(url, options);
+        const body = await fetchSubtitleBodyFromUrl(url);
+        // 先选定字幕轨道，再按区间过滤；区间无字幕不触发换轨重试。
+        return formatSubtitleTranscript(body, options);
       } catch (e) {
         lastErr = e; // 记录并尝试下一个候选(如返回 "ok"、列表接口无 body 等)
       }
@@ -2310,10 +2369,10 @@
 
   function handleAISummaryBtn() {
     const panel = document.getElementById("bili-ai-panel");
-    const minTab = document.getElementById("bili-ai-minimized");
+    const dock = document.getElementById("bili-ai-dock");
 
     panel.style.display = "flex";
-    minTab.style.display = "none";
+    dock.style.display = "none";
 
     if (chatHistory.length > 0) return; // 如果已经总结过,保留对话历史不重新刷新
 
@@ -2352,10 +2411,95 @@
     if (open) box.scrollTop = 0;
   }
 
-  // 创建整个 AI UI(侧拉常驻按钮 + 对话面板)
+  function openSubtitleRangeDialog() {
+    if (document.getElementById("bili-subtitle-range-dialog")) return;
+
+    const videoUrl = location.href;
+    const dialog = document.createElement("dialog");
+    dialog.id = "bili-subtitle-range-dialog";
+    dialog.setAttribute("aria-labelledby", "bili-range-title");
+    dialog.setAttribute("aria-describedby", "bili-range-hint");
+    dialog.innerHTML = `
+      <h1 id="bili-range-title">自定义复制字幕</h1>
+      <p id="bili-range-hint">可填秒数（90）、分:秒（01:30）或时:分:秒（01:02:30）。留空的边界自动用片头或片尾。</p>
+      <form method="dialog" autocomplete="off">
+        <div class="ai-field">
+          <label class="ai-label" for="bili-range-start">开始时间（可选）</label>
+          <input class="ai-input" type="text" id="bili-range-start" name="start" placeholder="留空从片头开始" autofocus>
+        </div>
+        <div class="ai-field">
+          <label class="ai-label" for="bili-range-end">结束时间（可选）</label>
+          <input class="ai-input" type="text" id="bili-range-end" name="end" placeholder="留空到片尾">
+        </div>
+        <div class="bili-range-actions">
+          <button type="button" class="ai-btn-ghost">取消</button>
+          <button type="submit" class="ai-chat-send ai-chat-pill">复制字幕</button>
+        </div>
+        <p class="bili-range-status" role="status"></p>
+      </form>`;
+
+    const form = dialog.querySelector("form");
+    const startInput = form.elements.namedItem("start");
+    const endInput = form.elements.namedItem("end");
+    const submit = form.querySelector('[type="submit"]');
+    const status = form.querySelector('[role="status"]');
+    const isCurrent = () => dialog.open && location.href === videoUrl;
+
+    form.querySelector('[type="button"]').addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    // 让 Esc 关闭弹窗，而不是中断后台的 AI 生成。
+    dialog.addEventListener("keydown", (e) => e.stopPropagation());
+    form.addEventListener("input", () => {
+      startInput.setCustomValidity("");
+      endInput.setCustomValidity("");
+      status.textContent = "";
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (submit.disabled || !isCurrent()) return;
+      const start = parseSubtitleTime(startInput.value, 0);
+      const end = parseSubtitleTime(endInput.value, Infinity);
+      const invalid = Number.isNaN(start) ? startInput : Number.isNaN(end) ? endInput : null;
+      if (invalid || start >= end) {
+        const field = invalid || endInput;
+        field.setCustomValidity(invalid ? "请输入有效的秒数、分:秒或时:分:秒。" : "结束时间必须晚于开始时间。");
+        field.reportValidity();
+        return;
+      }
+
+      submit.disabled = startInput.readOnly = endInput.readOnly = true;
+      status.textContent = "正在获取字幕…";
+      try {
+        await loadPlayerSubtitleUrls(isCurrent);
+        if (!isCurrent()) return;
+        const range = start === 0 && end === Infinity ? undefined : { start, end };
+        const { text } = await fetchSubtitleTranscript({ range, isCurrent });
+        if (!isCurrent()) return;
+        if (!text) {
+          status.textContent = "这段时间没有字幕，请调整范围。";
+          return;
+        }
+        GM_setClipboard(text, "text");
+        dialog.close();
+        showInfoBar("已复制字幕到剪贴板", "success", 2500);
+      } catch (err) {
+        if (isCurrent()) status.textContent = "复制失败：" + err.message;
+      } finally {
+        submit.disabled = startInput.readOnly = endInput.readOnly = false;
+      }
+    });
+
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
+  // 创建整个 AI UI(侧边入口 + 对话面板)
   function createAIPanel() {
     if (document.getElementById("bili-ai-panel")) return;
 
+    const dock = document.createElement("div");
+    dock.id = "bili-ai-dock";
     const minTab = document.createElement("button");
     minTab.type = "button";
     minTab.id = "bili-ai-minimized";
@@ -2365,17 +2509,19 @@
       `<span class="ai-minimized-grip" aria-hidden="true"></span>` +
       `<span class="ai-minimized-icon" aria-hidden="true">${iconSvg("captions")}</span>` +
       `<span class="ai-minimized-label">AI 总结</span>`;
-    document.body.appendChild(minTab);
+    const rangeBtn = document.createElement("button");
+    rangeBtn.type = "button";
+    rangeBtn.id = "bili-subtitle-range-btn";
+    rangeBtn.title = "自定义复制字幕";
+    rangeBtn.setAttribute("aria-label", rangeBtn.title);
+    rangeBtn.setAttribute("aria-haspopup", "dialog");
+    rangeBtn.innerHTML = iconSvg("copy");
+    rangeBtn.addEventListener("click", openSubtitleRangeDialog);
+    dock.append(minTab, rangeBtn);
 
-    // 应用保存的拖拽位置(仅上下,始终贴右侧),并限制在可视区内
-    function applyMinTabPos(top) {
-      if (typeof top !== "number") return;
-      const h = minTab.offsetHeight || 128;
-      const clamped = Math.max(0, Math.min(top, window.innerHeight - h));
-      minTab.style.top = clamped + "px";
-      minTab.style.transform = "none";
-    }
-    applyMinTabPos(GM_getValue("minTabTop", null));
+    const savedTop = GM_getValue("minTabTop", null);
+    if (Number.isFinite(savedTop)) dock.style.setProperty("--bili-dock-top", savedTop + "px");
+    document.body.appendChild(dock);
 
     // 拖拽逻辑:仅纵向移动,移动超过阈值才视为拖拽,否则仍为点击(展开面板)
     // mousemove/mouseup 仅在拖拽期间(mousedown 后)绑定到 document,拖拽结束立即移除,
@@ -2389,12 +2535,9 @@
       if (!dragging) return;
       const dy = e.clientY - startY;
       if (!moved && Math.abs(dy) < 5) return; // 小于阈值不算拖拽
-      if (!moved) minTab.classList.add("dragging"); // 首次超阈值:关掉 transition 使其跟手
+      if (!moved) minTab.classList.add("dragging");
       moved = true;
-      const h = minTab.offsetHeight;
-      const top = Math.max(0, Math.min(originTop + dy, window.innerHeight - h));
-      minTab.style.top = top + "px";
-      minTab.style.transform = "none";
+      dock.style.setProperty("--bili-dock-top", originTop + dy + "px");
     }
 
     function onDragEnd() {
@@ -2891,7 +3034,7 @@
     // 面板内按键事件
     function collapsePanel() {
       panel.style.display = "none";
-      minTab.style.display = "flex";
+      dock.style.display = "";
     }
     document
       .getElementById("ai-minimize-btn")
@@ -3039,10 +3182,10 @@
   }
 
   // 抽象公共的轮询获取逻辑
-  function waitForSubtitleUrls(retries = 20, interval = 100) {
+  function waitForSubtitleUrls(retries = 20, interval = 100, isCurrent = () => true) {
     return new Promise((resolve, reject) => {
       const timer = setInterval(() => {
-        if (getSubtitleUrls().length > 0) {
+        if (!isCurrent() || getSubtitleUrls().length > 0) {
           clearInterval(timer);
           resolve();
         } else {
@@ -3056,23 +3199,16 @@
     });
   }
 
-  // 【全局自动检测】针对外部常驻悬浮窗,如果找不到URL,尝试唤起字幕菜单获取
-  async function ensureSubtitleAndExecuteGlobal(actionCallback) {
-    if (getSubtitleUrls().length > 0) {
-      actionCallback();
-      return;
-    }
+  // 字幕尚未加载时，尝试唤起播放器字幕菜单。
+  async function loadPlayerSubtitleUrls(isCurrent) {
+    if (getSubtitleUrls().length > 0) return;
 
-    showInfoBar("自动加载字幕资源中...", "info", 1500);
-
-    // 1) 尝试唤起字幕菜单以触发字幕资源加载。刚切换视频时播放器控件可能尚未渲染,
-    //    先短轮询等待 subToggle 出现;期间若字幕已自行就绪则跳过点击。
     let langItem = document.querySelector(SELECTORS.subtitleLangItem);
     if (!langItem) {
       let subToggle = null;
       for (let i = 0; i < 20; i++) {
         // 最多等 ~3s 让播放器渲染
-        if (getSubtitleUrls().length > 0) break; // 字幕已就绪,无需再点菜单
+        if (!isCurrent() || getSubtitleUrls().length > 0) return;
         subToggle = document.querySelector(SELECTORS.subtitleToggle);
         if (subToggle) break;
         await new Promise((resolve) => setTimeout(resolve, 150));
@@ -3083,15 +3219,25 @@
         langItem = document.querySelector(SELECTORS.subtitleLangItem);
       }
     }
-    if (langItem) langItem.click();
+    if (!isCurrent() || getSubtitleUrls().length > 0) return;
+    langItem?.click();
+    await waitForSubtitleUrls(30, 150, isCurrent);
+  }
 
-    // 2) 轮询等待字幕 URL 出现,覆盖两种来源:播放器自身发起的字幕请求(被网络拦截
-    //    捕获)、初始状态脚本内嵌的 URL(getSubtitleUrls 为空时会重扫脚本)。
-    //    给足时间应对刚导航完成时较慢的加载,避免过早判定失败。
-    try {
-      await waitForSubtitleUrls(30, 150); // ~4.5s
+  async function ensureSubtitleAndExecuteGlobal(actionCallback) {
+    if (getSubtitleUrls().length > 0) {
       actionCallback();
+      return;
+    }
+
+    const videoUrl = location.href;
+    const isCurrent = () => location.href === videoUrl;
+    showInfoBar("自动加载字幕资源中...", "info", 1500);
+    try {
+      await loadPlayerSubtitleUrls(isCurrent);
+      if (isCurrent()) actionCallback();
     } catch (err) {
+      if (!isCurrent()) return;
       // 失败反馈:面板已展开则写红色系统气泡(用户能即刻知晓),未展开只用 infoBar,
       // 不强行弹窗(展开面板本应由用户主动点悬浮球触发,已确立的交互模式)。
       const aiPanel = document.getElementById("bili-ai-panel");
@@ -3228,6 +3374,7 @@
       // 50ms 延时清空逻辑抹掉。bili_ai_url_change 在 pushState 后同步派发。
       if (location.href === lastUrl) return;
       lastUrl = location.href;
+      document.getElementById("bili-subtitle-range-dialog")?.close();
       const isVideoPage =
         location.href.includes("/video/") ||
         location.href.includes("/bangumi/play/");
@@ -3269,10 +3416,10 @@
 
         // 切换视频时若面板未收起,自动收起回侧栏
         const aiPanel = document.getElementById("bili-ai-panel");
-        const minTab = document.getElementById("bili-ai-minimized");
-        if (aiPanel && minTab && !isElHidden(aiPanel)) {
+        const dock = document.getElementById("bili-ai-dock");
+        if (aiPanel && dock && !isElHidden(aiPanel)) {
           aiPanel.style.display = "none";
-          minTab.style.display = "flex";
+          dock.style.display = "";
         }
       }, 50);
     });

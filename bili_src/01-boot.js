@@ -31,26 +31,35 @@
   };
 
   const SUMMARY_TIMESTAMP_RULE =
-    "【时间戳引用】每条结论性陈述的句尾只附一个时间戳，原样取自最能直接支撑该结论的字幕片段开头。格式：结论。[MM:SS]（长视频保留 [HH:MM:SS]）。并列结论分条，各自引用；背景和过渡只写正文。字幕依据不足时明确说明。";
-  const LEGACY_SUMMARY_TIMESTAMP_RULES = [
-    "【时间戳引用】总结中，每条有明确出处的核心结论或关键依据都要在句首原样引用一个最相关的字幕时间戳（[MM:SS] 或 [HH:MM:SS]）。标记是其后字幕片段的起点。没有明确出处就省略，不得估算时间，不写成链接或代码。追问涉及具体片段时也按此格式引用。",
-    "【时间戳引用】每句结论写完后，都要在句尾原样附上一处或多处能支撑这句结论的字幕时间戳（[MM:SS] 或 [HH:MM:SS]），多个时间戳用空格分隔，不另起一行。时间戳是其后字幕片段的起点。独立结论之间留一个空行。找不到出处就说明字幕依据不足，不编造结论或时间戳。追问涉及具体片段时也在句尾引用，不写成链接或代码。",
-  ];
-
+    "【时间戳引用】每条结论性陈述的句尾只附一个时间戳，原样取自最能直接支撑该结论的字幕片段开头。格式：结论。[MM:SS]（长视频保留 [HH:MM:SS]）";
   const SUMMARY_LIST_RULE =
-    "【分条与篇幅】优先用 Markdown 列表。核心结论和操作步骤用有序列表（1.、2.）；核心解释、支撑依据、示例或补充细节用无序列表（-）。每项只讲一个信息点，尽量一句话，正文建议不超过 40 字，最多 50 字（时间戳不计，较严的既有字数限制优先）。解释、每处依据和必要补充各自成项；超过篇幅就拆分或删掉次要信息，不把多个点挤在一条。各项之间留一个空行。";
+    "【分条与篇幅】优先用 Markdown 列表。核心结论和操作步骤用有序列表（1.、2.）；核心解释、示例或补充细节用无序列表（-）。每项只讲一个信息点，尽量一句话，正文建议不超过 40 字，最多 50 字（时间戳不计，较严的既有字数限制优先）。";
+
+  const LEGACY_MULTIPLE_TIMESTAMP_RULE =
+    "【时间戳引用】每句结论写完后，都要在句尾原样附上一处或多处能支撑这句结论的字幕时间戳（[MM:SS] 或 [HH:MM:SS]），多个时间戳用空格分隔，不另起一行。时间戳是其后字幕片段的起点。找不到出处就说明字幕依据不足，不编造结论或时间戳。追问涉及具体片段时也在句尾引用，不写成链接或代码。";
+  const LEGACY_LIST_RULE = SUMMARY_LIST_RULE.replace("核心解释、示例", "核心解释、支撑依据、示例");
+  const LEGACY_SUMMARY_RULES = new Map([
+    ["【时间戳引用】总结中，每条有明确出处的核心结论或关键依据都要在句首原样引用一个最相关的字幕时间戳（[MM:SS] 或 [HH:MM:SS]）。标记是其后字幕片段的起点。没有明确出处就省略，不得估算时间，不写成链接或代码。追问涉及具体片段时也按此格式引用。", SUMMARY_TIMESTAMP_RULE],
+    [LEGACY_MULTIPLE_TIMESTAMP_RULE, SUMMARY_TIMESTAMP_RULE],
+    [LEGACY_MULTIPLE_TIMESTAMP_RULE.replace("找不到出处", "独立结论之间留一个空行。找不到出处"), SUMMARY_TIMESTAMP_RULE],
+    [`${SUMMARY_TIMESTAMP_RULE}。并列结论分条，各自引用；背景和过渡只写正文。字幕依据不足时明确说明。`, SUMMARY_TIMESTAMP_RULE],
+    [LEGACY_LIST_RULE, SUMMARY_LIST_RULE],
+    [`${LEGACY_LIST_RULE}解释、每处依据和必要补充各自成项；超过篇幅就拆分或删掉次要信息，不把多个点挤在一条。各项之间留一个空行。`, SUMMARY_LIST_RULE],
+  ]);
 
   function withSummaryRules(prompt, includeTimestamps = true) {
-    let updated = prompt;
-    for (const rule of LEGACY_SUMMARY_TIMESTAMP_RULES) {
-      updated = updated.replace(
-        rule,
-        updated.includes(SUMMARY_TIMESTAMP_RULE) ? "" : SUMMARY_TIMESTAMP_RULE,
-      );
-    }
+    const seen = new Set();
+    const updated = prompt.split("\n").flatMap((line) => {
+      const text = line.trim();
+      const rule = LEGACY_SUMMARY_RULES.get(text) ?? text;
+      if (rule !== SUMMARY_LIST_RULE && rule !== SUMMARY_TIMESTAMP_RULE) return [line];
+      if (seen.has(rule)) return [];
+      seen.add(rule);
+      return [rule];
+    }).join("\n");
     return [
-      !updated.includes(SUMMARY_LIST_RULE) && SUMMARY_LIST_RULE,
-      includeTimestamps && !updated.includes(SUMMARY_TIMESTAMP_RULE) && SUMMARY_TIMESTAMP_RULE,
+      !seen.has(SUMMARY_LIST_RULE) && SUMMARY_LIST_RULE,
+      includeTimestamps && !seen.has(SUMMARY_TIMESTAMP_RULE) && SUMMARY_TIMESTAMP_RULE,
       updated,
     ].filter(Boolean).join("\n\n");
   }
@@ -145,11 +154,7 @@
       按核心结论的编号顺序展开。解释、最关键的依据和必要补充用短条目分开写。
 
       ## 1. 结论一
-      - **核心解释：** 一句话说明原因。
-
-      - **支撑依据：** 写一个能支撑结论的事实、数据或案例；多个依据各自列项。
-
-      - **补充细节（可选，≤40 字）：** 只写必要背景。
+      - **解释：** 话说明原因。
 
       ## 2. 结论二
       同上。（依次展开）

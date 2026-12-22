@@ -1,8 +1,8 @@
   // 抽象公共的轮询获取逻辑
-  function waitForSubtitleUrls(retries = 20, interval = 100) {
+  function waitForSubtitleUrls(retries = 20, interval = 100, isCurrent = () => true) {
     return new Promise((resolve, reject) => {
       const timer = setInterval(() => {
-        if (getSubtitleUrls().length > 0) {
+        if (!isCurrent() || getSubtitleUrls().length > 0) {
           clearInterval(timer);
           resolve();
         } else {
@@ -16,23 +16,16 @@
     });
   }
 
-  // 【全局自动检测】针对外部常驻悬浮窗,如果找不到URL,尝试唤起字幕菜单获取
-  async function ensureSubtitleAndExecuteGlobal(actionCallback) {
-    if (getSubtitleUrls().length > 0) {
-      actionCallback();
-      return;
-    }
+  // 字幕尚未加载时，尝试唤起播放器字幕菜单。
+  async function loadPlayerSubtitleUrls(isCurrent) {
+    if (getSubtitleUrls().length > 0) return;
 
-    showInfoBar("自动加载字幕资源中...", "info", 1500);
-
-    // 1) 尝试唤起字幕菜单以触发字幕资源加载。刚切换视频时播放器控件可能尚未渲染,
-    //    先短轮询等待 subToggle 出现;期间若字幕已自行就绪则跳过点击。
     let langItem = document.querySelector(SELECTORS.subtitleLangItem);
     if (!langItem) {
       let subToggle = null;
       for (let i = 0; i < 20; i++) {
         // 最多等 ~3s 让播放器渲染
-        if (getSubtitleUrls().length > 0) break; // 字幕已就绪,无需再点菜单
+        if (!isCurrent() || getSubtitleUrls().length > 0) return;
         subToggle = document.querySelector(SELECTORS.subtitleToggle);
         if (subToggle) break;
         await new Promise((resolve) => setTimeout(resolve, 150));
@@ -43,15 +36,25 @@
         langItem = document.querySelector(SELECTORS.subtitleLangItem);
       }
     }
-    if (langItem) langItem.click();
+    if (!isCurrent() || getSubtitleUrls().length > 0) return;
+    langItem?.click();
+    await waitForSubtitleUrls(30, 150, isCurrent);
+  }
 
-    // 2) 轮询等待字幕 URL 出现,覆盖两种来源:播放器自身发起的字幕请求(被网络拦截
-    //    捕获)、初始状态脚本内嵌的 URL(getSubtitleUrls 为空时会重扫脚本)。
-    //    给足时间应对刚导航完成时较慢的加载,避免过早判定失败。
-    try {
-      await waitForSubtitleUrls(30, 150); // ~4.5s
+  async function ensureSubtitleAndExecuteGlobal(actionCallback) {
+    if (getSubtitleUrls().length > 0) {
       actionCallback();
+      return;
+    }
+
+    const videoUrl = location.href;
+    const isCurrent = () => location.href === videoUrl;
+    showInfoBar("自动加载字幕资源中...", "info", 1500);
+    try {
+      await loadPlayerSubtitleUrls(isCurrent);
+      if (isCurrent()) actionCallback();
     } catch (err) {
+      if (!isCurrent()) return;
       // 失败反馈:面板已展开则写红色系统气泡(用户能即刻知晓),未展开只用 infoBar,
       // 不强行弹窗(展开面板本应由用户主动点悬浮球触发,已确立的交互模式)。
       const aiPanel = document.getElementById("bili-ai-panel");

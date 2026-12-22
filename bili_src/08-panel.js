@@ -8,10 +8,95 @@
     if (open) box.scrollTop = 0;
   }
 
-  // 创建整个 AI UI(侧拉常驻按钮 + 对话面板)
+  function openSubtitleRangeDialog() {
+    if (document.getElementById("bili-subtitle-range-dialog")) return;
+
+    const videoUrl = location.href;
+    const dialog = document.createElement("dialog");
+    dialog.id = "bili-subtitle-range-dialog";
+    dialog.setAttribute("aria-labelledby", "bili-range-title");
+    dialog.setAttribute("aria-describedby", "bili-range-hint");
+    dialog.innerHTML = `
+      <h1 id="bili-range-title">自定义复制字幕</h1>
+      <p id="bili-range-hint">可填秒数（90）、分:秒（01:30）或时:分:秒（01:02:30）。留空的边界自动用片头或片尾。</p>
+      <form method="dialog" autocomplete="off">
+        <div class="ai-field">
+          <label class="ai-label" for="bili-range-start">开始时间（可选）</label>
+          <input class="ai-input" type="text" id="bili-range-start" name="start" placeholder="留空从片头开始" autofocus>
+        </div>
+        <div class="ai-field">
+          <label class="ai-label" for="bili-range-end">结束时间（可选）</label>
+          <input class="ai-input" type="text" id="bili-range-end" name="end" placeholder="留空到片尾">
+        </div>
+        <div class="bili-range-actions">
+          <button type="button" class="ai-btn-ghost">取消</button>
+          <button type="submit" class="ai-chat-send ai-chat-pill">复制字幕</button>
+        </div>
+        <p class="bili-range-status" role="status"></p>
+      </form>`;
+
+    const form = dialog.querySelector("form");
+    const startInput = form.elements.namedItem("start");
+    const endInput = form.elements.namedItem("end");
+    const submit = form.querySelector('[type="submit"]');
+    const status = form.querySelector('[role="status"]');
+    const isCurrent = () => dialog.open && location.href === videoUrl;
+
+    form.querySelector('[type="button"]').addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    // 让 Esc 关闭弹窗，而不是中断后台的 AI 生成。
+    dialog.addEventListener("keydown", (e) => e.stopPropagation());
+    form.addEventListener("input", () => {
+      startInput.setCustomValidity("");
+      endInput.setCustomValidity("");
+      status.textContent = "";
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (submit.disabled || !isCurrent()) return;
+      const start = parseSubtitleTime(startInput.value, 0);
+      const end = parseSubtitleTime(endInput.value, Infinity);
+      const invalid = Number.isNaN(start) ? startInput : Number.isNaN(end) ? endInput : null;
+      if (invalid || start >= end) {
+        const field = invalid || endInput;
+        field.setCustomValidity(invalid ? "请输入有效的秒数、分:秒或时:分:秒。" : "结束时间必须晚于开始时间。");
+        field.reportValidity();
+        return;
+      }
+
+      submit.disabled = startInput.readOnly = endInput.readOnly = true;
+      status.textContent = "正在获取字幕…";
+      try {
+        await loadPlayerSubtitleUrls(isCurrent);
+        if (!isCurrent()) return;
+        const range = start === 0 && end === Infinity ? undefined : { start, end };
+        const { text } = await fetchSubtitleTranscript({ range, isCurrent });
+        if (!isCurrent()) return;
+        if (!text) {
+          status.textContent = "这段时间没有字幕，请调整范围。";
+          return;
+        }
+        GM_setClipboard(text, "text");
+        dialog.close();
+        showInfoBar("已复制字幕到剪贴板", "success", 2500);
+      } catch (err) {
+        if (isCurrent()) status.textContent = "复制失败：" + err.message;
+      } finally {
+        submit.disabled = startInput.readOnly = endInput.readOnly = false;
+      }
+    });
+
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
+  // 创建整个 AI UI(侧边入口 + 对话面板)
   function createAIPanel() {
     if (document.getElementById("bili-ai-panel")) return;
 
+    const dock = document.createElement("div");
+    dock.id = "bili-ai-dock";
     const minTab = document.createElement("button");
     minTab.type = "button";
     minTab.id = "bili-ai-minimized";
@@ -21,17 +106,19 @@
       `<span class="ai-minimized-grip" aria-hidden="true"></span>` +
       `<span class="ai-minimized-icon" aria-hidden="true">${iconSvg("captions")}</span>` +
       `<span class="ai-minimized-label">AI 总结</span>`;
-    document.body.appendChild(minTab);
+    const rangeBtn = document.createElement("button");
+    rangeBtn.type = "button";
+    rangeBtn.id = "bili-subtitle-range-btn";
+    rangeBtn.title = "自定义复制字幕";
+    rangeBtn.setAttribute("aria-label", rangeBtn.title);
+    rangeBtn.setAttribute("aria-haspopup", "dialog");
+    rangeBtn.innerHTML = iconSvg("copy");
+    rangeBtn.addEventListener("click", openSubtitleRangeDialog);
+    dock.append(minTab, rangeBtn);
 
-    // 应用保存的拖拽位置(仅上下,始终贴右侧),并限制在可视区内
-    function applyMinTabPos(top) {
-      if (typeof top !== "number") return;
-      const h = minTab.offsetHeight || 128;
-      const clamped = Math.max(0, Math.min(top, window.innerHeight - h));
-      minTab.style.top = clamped + "px";
-      minTab.style.transform = "none";
-    }
-    applyMinTabPos(GM_getValue("minTabTop", null));
+    const savedTop = GM_getValue("minTabTop", null);
+    if (Number.isFinite(savedTop)) dock.style.setProperty("--bili-dock-top", savedTop + "px");
+    document.body.appendChild(dock);
 
     // 拖拽逻辑:仅纵向移动,移动超过阈值才视为拖拽,否则仍为点击(展开面板)
     // mousemove/mouseup 仅在拖拽期间(mousedown 后)绑定到 document,拖拽结束立即移除,
@@ -45,12 +132,9 @@
       if (!dragging) return;
       const dy = e.clientY - startY;
       if (!moved && Math.abs(dy) < 5) return; // 小于阈值不算拖拽
-      if (!moved) minTab.classList.add("dragging"); // 首次超阈值:关掉 transition 使其跟手
+      if (!moved) minTab.classList.add("dragging");
       moved = true;
-      const h = minTab.offsetHeight;
-      const top = Math.max(0, Math.min(originTop + dy, window.innerHeight - h));
-      minTab.style.top = top + "px";
-      minTab.style.transform = "none";
+      dock.style.setProperty("--bili-dock-top", originTop + dy + "px");
     }
 
     function onDragEnd() {
@@ -547,7 +631,7 @@
     // 面板内按键事件
     function collapsePanel() {
       panel.style.display = "none";
-      minTab.style.display = "flex";
+      dock.style.display = "";
     }
     document
       .getElementById("ai-minimize-btn")

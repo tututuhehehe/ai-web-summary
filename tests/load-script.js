@@ -28,6 +28,7 @@ function loadScriptApi() {
     normalizeSubtitleUrl,
     getSubtitleBody,
     formatSubtitleTime,
+    parseSubtitleTime,
     formatSubtitleTranscript,
     rankSubtitleUrl,
     escapeHtml,

@@ -133,18 +133,32 @@
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
+  function parseSubtitleTime(value, fallback) {
+    const text = value.trim().replace(/：/g, ":");
+    if (!text) return fallback;
+    if (!/^\d+(?::[0-5]?\d){0,2}$/.test(text)) return NaN;
+    const seconds = text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+    return Number.isSafeInteger(seconds) ? seconds : NaN;
+  }
+
   const SUBTITLE_ANCHOR_INTERVAL_SECONDS = 15;
 
-  function formatSubtitleTranscript(body, { withTimestamps = false } = {}) {
+  function formatSubtitleTranscript(body, { withTimestamps = false, range } = {}) {
     let text = "";
     let nextAnchorAt = 0;
     const anchors = new Map();
     for (const item of body) {
+      const from = item?.from;
+      if (range) {
+        const to = item?.to;
+        // 字幕与区间有交集就复制整句；缺少结束时间时按字幕起点判断。
+        if (!Number.isFinite(from) || from >= range.end ||
+            (Number.isFinite(to) && to > from ? to <= range.start : from < range.start)) continue;
+      }
       const content = String(item?.content ?? "").trim();
       if (!content) continue;
       if (text) text += "\n";
 
-      const from = item?.from;
       if (withTimestamps && Number.isFinite(from) && from >= nextAnchorAt) {
         const label = formatSubtitleTime(from);
         anchors.set(label, { offset: text.length, seconds: Math.floor(from) });
@@ -178,9 +192,8 @@
     return score;
   }
 
-  // 使用 GM_xmlhttpRequest 下载单个字幕 URL 并转成字幕文本(避免 *.bilibili.com 对
-  // *.hdslb.com 的跨域限制)。解析失败/内容为空/HTTP 异常时 reject,由上层继续尝试下一个候选。
-  function fetchSubtitleFromUrl(url, options) {
+  // 使用 GM_xmlhttpRequest 下载字幕并验证正文，避免 *.hdslb.com 的跨域限制。
+  function fetchSubtitleBodyFromUrl(url) {
     return new Promise((resolve, reject) => {
       GM_xmlhttpRequest({
         method: "GET",
@@ -198,12 +211,12 @@
             if (typeof data === "string") data = JSON.parse(data);
             else if (data == null && response.responseText)
               data = JSON.parse(response.responseText);
-            const transcript = formatSubtitleTranscript(getSubtitleBody(data), options);
-            if (!transcript.text) {
+            const body = getSubtitleBody(data);
+            if (!body.some((item) => String(item?.content ?? "").trim())) {
               reject(new Error("字幕内容为空"));
               return;
             }
-            resolve(transcript);
+            resolve(body);
           } catch (e) {
             reject(new Error("字幕解析失败: " + e.message));
           }
@@ -239,6 +252,7 @@
     let lastErr = null;
     let triedCount = 0;
     for (const url of ordered) {
+      if (options.isCurrent && !options.isCurrent()) throw new Error("已取消字幕提取");
       if (Date.now() > deadline) {
         // 已超总上限:剩余候选全部失败,语义化报错(上层据此区分"无字幕"提示)
         lastErr = new Error(`字幕获取超时(已尝试 ${triedCount} 组候选均不可用,本视频可能无字幕)`);
@@ -246,7 +260,9 @@
       }
       triedCount++;
       try {
-        return await fetchSubtitleFromUrl(url, options);
+        const body = await fetchSubtitleBodyFromUrl(url);
+        // 先选定字幕轨道，再按区间过滤；区间无字幕不触发换轨重试。
+        return formatSubtitleTranscript(body, options);
       } catch (e) {
         lastErr = e; // 记录并尝试下一个候选(如返回 "ok"、列表接口无 body 等)
       }

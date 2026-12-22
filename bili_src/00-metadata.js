@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         B站字幕获取与AI总结助手
 // @namespace    https://github.com/tututuhehehe/ai-web-summary
-// @version      1.2.6
+// @version      1.2.7
 // @author       limoon
 // @description  B站 bilibili 视频 番剧 字幕 总结 摘要 AI助手 DeepSeek
 // @description:en  Bilibili video subtitle summary AI assistant (DeepSeek/OpenAI)

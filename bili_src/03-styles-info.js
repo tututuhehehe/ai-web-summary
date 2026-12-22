@@ -1,15 +1,9 @@
   function addGlobalStyles() {
     if (document.getElementById("bili-ai-style")) return;
-    // 读取保存的侧栏位置,直接作为初始定位写进 CSS,避免首帧先居中再跳转的闪烁
-    const savedTop = GM_getValue("minTabTop", null);
-    const minTabPos =
-      typeof savedTop === "number"
-        ? `top: ${savedTop}px; transform: none;`
-        : `top: 50%; transform: translateY(-50%);`;
     const style = document.createElement("style");
     style.id = "bili-ai-style";
     style.textContent = `
-            #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar {
+            #bili-ai-panel, #bili-ai-dock, #bili-subtitle-range-dialog, .bilibili-subtitle-infobar {
                 --bg: #17181c;
                 --bg-elev: #1c1d22;
                 --bg-bubble-hover: #262830;
@@ -47,7 +41,7 @@
                 color-scheme: dark;
             }
             @media (prefers-color-scheme: light) {
-                #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar {
+                #bili-ai-panel, #bili-ai-dock, #bili-subtitle-range-dialog, .bilibili-subtitle-infobar {
                     --bg: #ffffff;
                     --bg-elev: #f7f8fa;
                     --bg-bubble-hover: #eceff3;
@@ -84,16 +78,25 @@
             }
 
             #bili-ai-panel, #bili-ai-panel *, #bili-ai-panel *::before, #bili-ai-panel *::after,
-            #bili-ai-minimized, #bili-ai-minimized *,
+            #bili-ai-dock, #bili-ai-dock *, #bili-subtitle-range-dialog, #bili-subtitle-range-dialog *,
             .bilibili-subtitle-infobar, .bilibili-subtitle-infobar *,
             .bilibili-subtitle-actions, .bili-copy-btn {
                 box-sizing: border-box;
             }
 
             /* ---------- 常驻侧边入口 ---------- */
+            #bili-ai-dock {
+                --tab-height: 124px;
+                --copy-size: 44px;
+                --dock-gap: 8px;
+                position: fixed; right: 0;
+                top: clamp(0px, var(--bili-dock-top, calc(50% - var(--tab-height) / 2)),
+                    calc(100dvh - var(--tab-height) - var(--copy-size) - var(--dock-gap) - 4px));
+                display: flex; flex-direction: column; align-items: center; gap: var(--dock-gap);
+                z-index: 2147483646;
+            }
             #bili-ai-minimized {
-                position: fixed; right: 0; ${minTabPos}
-                width: 44px; height: 124px; margin: 0; padding: 0 0 4px;
+                width: 44px; height: var(--tab-height); margin: 0; padding: 0 0 4px;
                 appearance: none; -webkit-appearance: none;
                 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
                 background: var(--bg-elev); color: var(--text);
@@ -101,7 +104,6 @@
                 box-shadow: -6px 4px 20px var(--shadow);
                 font-family: var(--font);
                 cursor: grab; user-select: none;
-                z-index: 2147483646;
                 transition: background-color 0.14s ease, border-color 0.14s ease;
             }
             #bili-ai-minimized:hover { background: var(--bg-bubble-hover); border-color: var(--border-3); }
@@ -113,6 +115,38 @@
                 color: var(--text-2); font-family: var(--font); font-size: 12px; font-weight: 600;
                 line-height: 1.2; letter-spacing: 3px; writing-mode: vertical-lr; text-align: center;
             }
+
+            #bili-subtitle-range-btn {
+                width: var(--copy-size); height: var(--copy-size); margin: 0; padding: 0;
+                display: grid; place-items: center; border: 1px solid var(--border-2); border-radius: 50%;
+                background: var(--bg-elev); color: var(--accent-text);
+                box-shadow: -4px 4px 16px var(--shadow); cursor: pointer;
+            }
+            #bili-subtitle-range-btn:hover { background: var(--bg-bubble-hover); border-color: var(--border-3); }
+            #bili-subtitle-range-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+
+            /* ---------- 字幕区间弹窗 ---------- */
+            #bili-subtitle-range-dialog {
+                width: min(24rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+                margin: auto; padding: 20px; overflow: auto;
+                background: var(--bg); color: var(--text); font: 14px/1.5 var(--font);
+                border: 1px solid var(--border-2); border-radius: var(--radius); box-shadow: var(--panel-shadow);
+            }
+            #bili-subtitle-range-dialog:modal { overscroll-behavior: contain; }
+            #bili-subtitle-range-dialog::backdrop {
+                background: rgba(0, 0, 0, 0.48); backdrop-filter: blur(4px);
+                overflow: hidden; overscroll-behavior: contain;
+            }
+            #bili-subtitle-range-dialog h1 { margin: 0 0 4px; font-size: 1.125rem; color: var(--text-strong); }
+            #bili-range-hint { margin: 0 0 16px; color: var(--text-mute); }
+            #bili-subtitle-range-dialog .ai-label { font-size: 0.875rem; }
+            #bili-subtitle-range-dialog .ai-input { min-height: 48px; font-size: 1rem; }
+            #bili-subtitle-range-dialog button { min-height: 48px; width: auto; font-size: 0.875rem; }
+            #bili-subtitle-range-dialog :where(input, button):focus-visible {
+                outline: 2px solid var(--focus); outline-offset: 2px;
+            }
+            .bili-range-actions { display: flex; justify-content: flex-end; gap: 8px; }
+            .bili-range-status { margin: 8px 0 0; min-height: 1.5em; color: var(--text-mute); }
 
             /* ---------- 面板外壳 ---------- */
             #bili-ai-panel {
@@ -542,7 +576,7 @@
                 .ai-panel-resizer, .ai-panel-resizer-x { display: none; }
             }
             @media (forced-colors: active) {
-                #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar { border: 1px solid CanvasText; }
+                #bili-ai-panel, #bili-ai-dock button, #bili-subtitle-range-dialog, .bilibili-subtitle-infobar { border: 1px solid CanvasText; }
                 .ai-chat-send, .ai-icon-btn, .ai-btn-ghost, .ai-regen-btn, .bili-copy-btn { border: 1px solid ButtonText; }
             }
         `;

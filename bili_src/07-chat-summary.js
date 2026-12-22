@@ -439,10 +439,10 @@
 
   function handleAISummaryBtn() {
     const panel = document.getElementById("bili-ai-panel");
-    const minTab = document.getElementById("bili-ai-minimized");
+    const dock = document.getElementById("bili-ai-dock");
 
     panel.style.display = "flex";
-    minTab.style.display = "none";
+    dock.style.display = "none";
 
     if (chatHistory.length > 0) return; // 如果已经总结过,保留对话历史不重新刷新
 
