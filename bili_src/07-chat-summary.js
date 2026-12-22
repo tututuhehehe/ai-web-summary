@@ -366,7 +366,7 @@
     const preparedTranscript = prepareTranscriptForPrompt(plainText);
     // 长字幕在提示词之后，末尾再提醒一次字数限制，避免模型被长上下文带偏
     const lengthReminder = promptWithTitle.includes("800 字")
-      ? "\n\n【最终提醒】请严格遵守字数限制：输出总字数不超过 800 字（标点符号不计）。内容过多时优先保留核心结论，删减细节、案例和背景，务必不得超出。"
+      ? "\n\n【最终提醒】请严格遵守字数限制：输出总字数不超过 800 字（标点符号不计），不要超出。"
       : "";
     const userPrompt = `${promptWithTitle}\n\n${titleBlock}字幕内容:\n${preparedTranscript.text}${lengthReminder}`;
 
