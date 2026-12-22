@@ -133,18 +133,27 @@
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
-  function subtitleBodyToText(body, options = {}) {
-    const withTimestamps = !!options.withTimestamps;
-    return body
-      .map((item) => {
-        const content = String(item?.content ?? "").trim();
-        if (!content) return "";
-        if (!withTimestamps) return content;
-        const ts = formatSubtitleTime(item?.from);
-        return ts ? `[${ts}] ${content}` : content;
-      })
-      .filter(Boolean)
-      .join("\n");
+  const SUBTITLE_ANCHOR_INTERVAL_SECONDS = 15;
+
+  function formatSubtitleTranscript(body, { withTimestamps = false } = {}) {
+    let text = "";
+    let nextAnchorAt = 0;
+    const anchors = new Map();
+    for (const item of body) {
+      const content = String(item?.content ?? "").trim();
+      if (!content) continue;
+      if (text) text += "\n";
+
+      const from = item?.from;
+      if (withTimestamps && Number.isFinite(from) && from >= nextAnchorAt) {
+        const label = formatSubtitleTime(from);
+        anchors.set(label, { offset: text.length, seconds: Math.floor(from) });
+        text += `[${label}] `;
+        nextAnchorAt = from + SUBTITLE_ANCHOR_INTERVAL_SECONDS;
+      }
+      text += content;
+    }
+    return { text, anchors };
   }
   // 对候选字幕 URL 打分排序:分越高越可能是真正的字幕正文 JSON。
   // getSubtitleUrls() 会把页面里所有含 "subtitle"/"ai_subtitle" 的 URL 都收进来,
@@ -169,7 +178,7 @@
     return score;
   }
 
-  // 使用 GM_xmlhttpRequest 下载单个字幕 URL 并解析为纯文本(避免 *.bilibili.com 对
+  // 使用 GM_xmlhttpRequest 下载单个字幕 URL 并转成字幕文本(避免 *.bilibili.com 对
   // *.hdslb.com 的跨域限制)。解析失败/内容为空/HTTP 异常时 reject,由上层继续尝试下一个候选。
   function fetchSubtitleFromUrl(url, options) {
     return new Promise((resolve, reject) => {
@@ -189,12 +198,12 @@
             if (typeof data === "string") data = JSON.parse(data);
             else if (data == null && response.responseText)
               data = JSON.parse(response.responseText);
-            const text = subtitleBodyToText(getSubtitleBody(data), options);
-            if (!text || !text.trim()) {
+            const transcript = formatSubtitleTranscript(getSubtitleBody(data), options);
+            if (!transcript.text) {
               reject(new Error("字幕内容为空"));
               return;
             }
-            resolve(text);
+            resolve(transcript);
           } catch (e) {
             reject(new Error("字幕解析失败: " + e.message));
           }
@@ -215,7 +224,7 @@
   // 总时长上限 12s + 排序后只取前 12 条候选(_biliSubtitleUrls 上限 80,但绝大多数
   // 是 report/list/manager/config 等噪声接口,头部 12 条已覆盖 ai_subtitle/.json/auth_key
   // 的真实正文),避免无字幕视频时逐个尝试 80 条 × 8s 的分钟级"假卡死"。
-  async function fetchSubtitleText(options = {}) {
+  async function fetchSubtitleTranscript(options = {}) {
     const rawUrls = getSubtitleUrls();
     if (rawUrls.length === 0) throw new Error("未找到字幕");
 
@@ -247,9 +256,9 @@
 
   function handleCopySubtitle() {
     showInfoBar("正在提取...", "info", 0);
-    fetchSubtitleText()
-      .then((t) => {
-        GM_setClipboard(t, "text");
+    fetchSubtitleTranscript()
+      .then(({ text }) => {
+        GM_setClipboard(text, "text");
         showInfoBar("已复制字幕到剪贴板", "success", 2500);
       })
       .catch((e) => {

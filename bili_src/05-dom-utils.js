@@ -123,3 +123,64 @@
     return DOMPurify.sanitize(html);
   }
 
+  function seekSubtitleTime(seconds, videoUrl) {
+    if (location.href !== videoUrl) return;
+    const player = document.querySelector(SELECTORS.playerContainer);
+    for (const media of player?.querySelectorAll(SELECTORS.playerMedia) ?? []) {
+      try {
+        const duration = media.duration;
+        if (!Number.isFinite(duration) || duration <= 0 || !("currentTime" in media)) {
+          continue;
+        }
+        if (seconds < 0 || seconds >= duration) break;
+        media.currentTime = seconds;
+        return;
+      } catch (e) {
+        // 切换播放器内核时，自定义媒体元素可能暂时不可用。
+      }
+    }
+    showInfoBar("无法跳转到该时间点，请确认当前视频已加载。", "error");
+  }
+
+  // 只改清洗后的正文文本节点，不解析或信任模型输出的标签与属性。
+  function linkSummaryTimestamps(root, transcript) {
+    if (!root || !transcript?.anchors.size) return;
+    const { anchors, videoUrl } = transcript;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (
+        node.data.includes("[") &&
+        !node.parentElement.closest("a, button, code, pre, label, summary, select, textarea, style, svg, math")
+      ) {
+        nodes.push(node);
+      }
+    }
+
+    for (const node of nodes) {
+      let fragment, end = 0;
+      for (const match of node.data.matchAll(/\[((?:\d{2,}:)?\d{2}:\d{2})\]/g)) {
+        const anchor = anchors.get(match[1]);
+        if (!anchor) continue;
+
+        fragment ||= document.createDocumentFragment();
+        fragment.append(node.data.slice(end, match.index));
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ai-timestamp";
+        button.textContent = match[0];
+        button.setAttribute("aria-label", `跳转到 ${match[0]}`);
+        button.addEventListener("click", () => seekSubtitleTime(anchor.seconds, videoUrl));
+        // 保留原生键盘激活，不让播放器快捷键抢走 Enter / Space。
+        button.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+        });
+        fragment.append(button);
+        end = match.index + match[0].length;
+      }
+      if (!fragment) continue;
+      fragment.append(node.data.slice(end));
+      node.replaceWith(fragment);
+    }
+  }
+

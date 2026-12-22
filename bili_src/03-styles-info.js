@@ -270,7 +270,15 @@
             .chat-bubble.assistant li { display: list-item; margin: 2px 0; }
             .chat-bubble.assistant li::marker { color: var(--text-faint); }
             .chat-bubble.assistant strong, .chat-bubble.assistant b { color: var(--bold-color); font-weight: 700; }
-            .chat-bubble.assistant a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+            .chat-bubble.assistant a,
+            .chat-bubble.assistant .ai-timestamp { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+            .chat-bubble.assistant .ai-timestamp {
+                min-block-size: 24px; padding: 0 3px; border: none; border-radius: 4px;
+                background: transparent; font: inherit; font-variant-numeric: tabular-nums;
+                white-space: nowrap; cursor: pointer;
+            }
+            .chat-bubble.assistant .ai-timestamp:hover { background: var(--bg-bubble-hover); }
+            .chat-bubble.assistant .ai-timestamp:active { background: var(--accent-ring); }
             .chat-bubble.assistant blockquote {
                 margin: 8px 0; padding: 1px 0 1px 10px; border-left: 2px solid var(--border-3);
                 color: var(--text-mute);

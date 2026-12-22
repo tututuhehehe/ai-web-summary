@@ -7,7 +7,7 @@
   // 集中管理外部端点常量,避免在多处硬编码
   const ENDPOINTS = {
     aliyun:
-      "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "https://llm-1nhdn0gzauy5vpq1.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
     deepseek: "https://api.deepseek.com/chat/completions",
     siliconflow: "https://api.siliconflow.cn/v1/chat/completions",
   };
@@ -17,6 +17,7 @@
     subtitleLangItem: ".bpx-player-ctrl-subtitle-language-item",
     subtitleToggle: ".bpx-player-ctrl-subtitle",
     playerContainer: ".bpx-player-container",
+    playerMedia: "video, bwp-video",
     // 视频标题:普通视频页 / 番剧页 / 旧版,多重兜底
     videoTitle: [
       ".video-info-title-inner .video-title",
@@ -28,6 +29,31 @@
       ".mediainfo_mediaTitle__Zyzte", // 番剧新版
     ],
   };
+
+  const SUMMARY_TIMESTAMP_RULE =
+    "【时间戳引用】每条结论性陈述的句尾只附一个时间戳，原样取自最能直接支撑该结论的字幕片段开头。格式：结论。[MM:SS]（长视频保留 [HH:MM:SS]）。并列结论分条，各自引用；背景和过渡只写正文。字幕依据不足时明确说明。";
+  const LEGACY_SUMMARY_TIMESTAMP_RULES = [
+    "【时间戳引用】总结中，每条有明确出处的核心结论或关键依据都要在句首原样引用一个最相关的字幕时间戳（[MM:SS] 或 [HH:MM:SS]）。标记是其后字幕片段的起点。没有明确出处就省略，不得估算时间，不写成链接或代码。追问涉及具体片段时也按此格式引用。",
+    "【时间戳引用】每句结论写完后，都要在句尾原样附上一处或多处能支撑这句结论的字幕时间戳（[MM:SS] 或 [HH:MM:SS]），多个时间戳用空格分隔，不另起一行。时间戳是其后字幕片段的起点。独立结论之间留一个空行。找不到出处就说明字幕依据不足，不编造结论或时间戳。追问涉及具体片段时也在句尾引用，不写成链接或代码。",
+  ];
+
+  const SUMMARY_LIST_RULE =
+    "【分条与篇幅】优先用 Markdown 列表。核心结论和操作步骤用有序列表（1.、2.）；核心解释、支撑依据、示例或补充细节用无序列表（-）。每项只讲一个信息点，尽量一句话，正文建议不超过 40 字，最多 50 字（时间戳不计，较严的既有字数限制优先）。解释、每处依据和必要补充各自成项；超过篇幅就拆分或删掉次要信息，不把多个点挤在一条。各项之间留一个空行。";
+
+  function withSummaryRules(prompt, includeTimestamps = true) {
+    let updated = prompt;
+    for (const rule of LEGACY_SUMMARY_TIMESTAMP_RULES) {
+      updated = updated.replace(
+        rule,
+        updated.includes(SUMMARY_TIMESTAMP_RULE) ? "" : SUMMARY_TIMESTAMP_RULE,
+      );
+    }
+    return [
+      !updated.includes(SUMMARY_LIST_RULE) && SUMMARY_LIST_RULE,
+      includeTimestamps && !updated.includes(SUMMARY_TIMESTAMP_RULE) && SUMMARY_TIMESTAMP_RULE,
+      updated,
+    ].filter(Boolean).join("\n\n");
+  }
 
   // 配置数据字典
   const CONFIG_DICT = {
@@ -70,6 +96,8 @@
       def: `视频总结 Agent System Prompt
 
       【硬性限制】最终输出总字数不超过 800 字（标点符号不计）。
+      ${SUMMARY_LIST_RULE}
+      ${SUMMARY_TIMESTAMP_RULE}
       你是一名专业的信息提炼与知识整理助手。视频标题是：{{video_title}}。
       用户通常因为标题点击视频，所以首先要回答的是：标题中的问题，最终答案是什么？或者标题讨论的话题，最终结论是什么？
       你的任务是基于用户提供的视频字幕（Transcript），提炼作者真正想表达的观点、结论和逻辑，输出高信息密度总结。
@@ -113,14 +141,15 @@
 
       ---
 
-      # 详细展开（每条结论 ≤130 字）
-      按照第一部分的编号顺序逐条展开，但每条只写核心解释和最关键依据，避免长篇论述。
+      # 详细展开（每条结论下的各项合计 ≤130 字）
+      按核心结论的编号顺序展开。解释、最关键的依据和必要补充用短条目分开写。
 
       ## 1. 结论一
-      核心解释：说明作者为什么得出这个结论。
-      支撑依据：整理视频中的数据、案例、实验、事实和推理过程，只保留真正支撑结论的信息。
-      ### 补充细节（可选，≤40 字）
-      如有必要，补充关键背景。
+      - **核心解释：** 一句话说明原因。
+
+      - **支撑依据：** 写一个能支撑结论的事实、数据或案例；多个依据各自列项。
+
+      - **补充细节（可选，≤40 字）：** 只写必要背景。
 
       ## 2. 结论二
       同上。（依次展开）
@@ -330,9 +359,10 @@
     }
   })();
 
+  aiConfig.prompt = withSummaryRules(aiConfig.prompt);
+
   // 状态数据
-  let currentSubtitle = "";
-  let currentVideoTitle = ""; // 本次总结时抓取的视频标题
+  let currentSubtitle = null;
   let chatHistory = [];
   let sessionTokens = { input: 0, output: 0 }; // 本次会话累计 token 用量
   let isRequesting = false;

@@ -48,7 +48,7 @@
 
         // Reset state
         abortCurrentRequest(); // 中断可能正在进行的 AI 请求,避免向旧面板写入及状态卡死
-        currentSubtitle = "";
+        currentSubtitle = null;
         chatHistory = [];
 
         // Reset UI

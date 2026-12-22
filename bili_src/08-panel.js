@@ -161,9 +161,9 @@
                     <div id="set-extrabody-err" class="ai-field-error" style="display:none;" role="alert"></div>
                 </div>
                 <div class="ai-field ai-field-prompt">
-                    <label class="ai-label" for="set-prompt">自定义总结 Prompt</label>
-                    <textarea id="set-prompt" class="ai-input ai-prompt-input" placeholder="要求 AI 如何进行总结...">${escapeHtml(aiConfig.prompt || "")}</textarea>
-                    <div class="ai-hint">可在 Prompt 中使用 <code>{{video_title}}</code> 占位符，总结时会自动替换为当前视频标题。</div>
+                    <label class="ai-label" for="set-prompt">自定义总结 Prompt（System Prompt）</label>
+                    <textarea id="set-prompt" class="ai-input ai-prompt-input" aria-describedby="ai-prompt-hint" placeholder="要求 AI 如何进行总结...">${escapeHtml(aiConfig.prompt || "")}</textarea>
+                    <div id="ai-prompt-hint" class="ai-hint">作为 <code>system</code> 消息发送。发送前会将 <code>{{video_title}}</code> 替换为当前视频标题，并补齐缺少的分条排版和时间戳引用规则。</div>
                 </div>
                 <div class="ai-settings-foot">再次点击右上角设置按钮即可保存并关闭</div>
             </section>
@@ -609,10 +609,9 @@
       }
     });
 
-    document.getElementById("ai-refresh-btn").addEventListener("click", () => {
-      if (!currentSubtitle) return;
-      triggerSummary(currentSubtitle);
-    });
+    document
+      .getElementById("ai-refresh-btn")
+      .addEventListener("click", triggerSummary);
 
     // 保存设置:读取面板表单写回 aiConfig 并持久化。仅在确实有改动时写入,返回是否发生了变更
     function saveSettings() {

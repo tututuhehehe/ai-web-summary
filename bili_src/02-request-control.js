@@ -14,7 +14,8 @@
       if (onlyPlaceholder) {
         bubble.innerHTML = stoppedHTML;
       } else {
-        bubble.innerHTML += stoppedHTML;
+        linkSummaryTimestamps(bubble.querySelector(".ai-main-slot"), currentSubtitle);
+        bubble.insertAdjacentHTML("beforeend", stoppedHTML);
       }
       attachRegenButton(bubble); // 被终止的回答也可重新生成
     }

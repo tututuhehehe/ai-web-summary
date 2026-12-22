@@ -100,17 +100,29 @@ test("formatSubtitleTime 格式化时间戳", () => {
   assert.equal(api.formatSubtitleTime("x"), "");
 });
 
-test("subtitleBodyToText 按需输出时间戳并跳过空行", () => {
+test("formatSubtitleTranscript 每隔约 15 秒保留真实锚点，复制文本不变", () => {
   const body = [
-    { content: "第一句", from: 0 },
-    { content: "", from: 1 },
-    { content: "第二句", from: 65 },
+    { content: "起点", from: 0 },
+    { content: "同一段", from: 3 },
+    { content: "", from: 15 },
+    { content: "下一段", from: 16.8 },
+    { content: "[00:24] 是正文", from: 30 },
+    { content: "缺少时间" },
+    { content: "超过一小时", from: 3665.5 },
   ];
+  const transcript = api.formatSubtitleTranscript(body, { withTimestamps: true });
   assert.equal(
-    api.subtitleBodyToText(body, { withTimestamps: true }),
-    "[00:00] 第一句\n[01:05] 第二句",
+    transcript.text,
+    "[00:00] 起点\n同一段\n[00:16] 下一段\n[00:24] 是正文\n缺少时间\n[01:01:05] 超过一小时",
   );
-  assert.equal(api.subtitleBodyToText(body), "第一句\n第二句");
+  assert.deepEqual([...transcript.anchors.keys()], ["00:00", "00:16", "01:01:05"]);
+  assert.equal(transcript.anchors.get("00:00").seconds, 0);
+  assert.equal(transcript.anchors.get("00:16").seconds, 16);
+  assert.equal(transcript.anchors.get("00:16").offset, transcript.text.indexOf("[00:16]"));
+
+  const copy = api.formatSubtitleTranscript(body);
+  assert.equal(copy.text, "起点\n同一段\n下一段\n[00:24] 是正文\n缺少时间\n超过一小时");
+  assert.equal(copy.anchors.size, 0);
 });
 
 test("rankSubtitleUrl 优先中文字幕与正文", () => {
@@ -155,16 +167,76 @@ test("escapeHtml 转义", () => {
   );
 });
 
-test("prepareTranscriptForPrompt 长文本裁剪并提示省略量", () => {
-  const short = "短字幕";
-  const shortResult = api.prepareTranscriptForPrompt(short);
-  assert.equal(shortResult.text, short);
+test("prepareTranscriptForPrompt 长字幕裁剪并去除被截断或省略的锚点", () => {
+  const shortResult = api.prepareTranscriptForPrompt(
+    api.formatSubtitleTranscript([{ content: "短字幕", from: 0 }], { withTimestamps: true }),
+  );
+  assert.equal(shortResult.text, "[00:00] 短字幕");
   assert.equal(shortResult.note, "");
+  assert.deepEqual([...shortResult.anchors.keys()], ["00:00"]);
 
-  const long = "字".repeat(70000);
-  const longResult = api.prepareTranscriptForPrompt(long);
-  assert.ok(longResult.text.length < 70000);
-  assert.match(longResult.note, /已保留开头和结尾并省略中间约/);
+  const transcript = api.formatSubtitleTranscript([
+    { content: "甲".repeat(43186), from: 0 },
+    { content: "乙".repeat(1000), from: 15 },
+    { content: "丙".repeat(18000), from: 30 },
+    { content: "结尾", from: 45 },
+  ], { withTimestamps: true });
+  const result = api.prepareTranscriptForPrompt(transcript);
+  assert.ok(result.text.length < transcript.text.length);
+  assert.match(result.note, /已保留开头和结尾并省略中间约/);
+  assert.match(result.text, /^\[00:00\].*\[00:45\] 结尾$/s);
+  assert.deepEqual([...result.anchors.keys()], ["00:00", "00:45"]);
+});
+
+test("withSummaryRules 添加短列表要求、替换旧引用规则，保留用户自定义内容", () => {
+  const oldRules = [
+    "【时间戳引用】总结中，每条有明确出处的核心结论或关键依据都要在句首原样引用一个最相关的字幕时间戳（[MM:SS] 或 [HH:MM:SS]）。标记是其后字幕片段的起点。没有明确出处就省略，不得估算时间，不写成链接或代码。追问涉及具体片段时也按此格式引用。",
+    "【时间戳引用】每句结论写完后，都要在句尾原样附上一处或多处能支撑这句结论的字幕时间戳（[MM:SS] 或 [HH:MM:SS]），多个时间戳用空格分隔，不另起一行。时间戳是其后字幕片段的起点。独立结论之间留一个空行。找不到出处就说明字幕依据不足，不编造结论或时间戳。追问涉及具体片段时也在句尾引用，不写成链接或代码。",
+  ];
+  for (const oldRule of oldRules) {
+    const updated = api.withSummaryRules(`这是原有模板。\n${oldRule}\n这是自定义要求。`);
+    assert.match(updated, /^【分条与篇幅】.*有序列表.*无序列表.*最多 50 字/);
+    assert.match(updated, /\n\n这是原有模板。\n【时间戳引用】.*句尾只附一个时间戳.*\n这是自定义要求。$/);
+    assert.ok(!updated.includes(oldRule));
+    assert.equal(api.withSummaryRules(updated), updated);
+  }
+});
+
+test("buildSummaryMessages 自定义模板进 system，实际标题替换占位符，首条 user 只放字幕", () => {
+  const saved = "只写两条。\n# {{video_title}}\n标题：{{ video_title }}";
+  const displayed = api.withSummaryRules(saved);
+  assert.match(displayed, /^【分条与篇幅】/);
+  assert.ok(displayed.endsWith(saved));
+  assert.equal(api.withSummaryRules(displayed), displayed);
+
+  const title = '真实标题 "$&"\n第二行';
+  const transcript = api.formatSubtitleTranscript(
+    [{ from: 0, content: "字幕正文" }],
+    { withTimestamps: true },
+  );
+  const [system, user] = api.buildSummaryMessages(displayed, title, transcript);
+  assert.equal(system.role, "system");
+  assert.match(system.content, /只写两条/);
+  assert.match(system.content, /句尾只附一个时间戳，原样取自最能直接支撑该结论的字幕片段/);
+  assert.equal(system.content.split("【分条与篇幅】").length, 2);
+  assert.equal(system.content.split("【时间戳引用】").length, 2);
+  assert.ok(system.content.includes(`# ${JSON.stringify(title)}\n标题：${JSON.stringify(title)}`));
+  assert.doesNotMatch(system.content, /\{\{\s*video_title\s*\}\}|字幕正文/);
+  assert.equal(user.role, "user");
+  assert.equal(user.content, "字幕内容：\n[00:00] 字幕正文");
+
+  const [legacySystem, legacyUser] = api.buildSummaryMessages("写摘要。", "实际标题", transcript);
+  assert.match(legacySystem.content, /【时间戳引用】/);
+  assert.doesNotMatch(legacySystem.content, /实际标题/);
+  assert.equal(legacyUser.content, '视频标题："实际标题"\n\n字幕内容：\n[00:00] 字幕正文');
+});
+
+test("buildSummaryMessages 无字幕时间戳时也发送短列表要求", () => {
+  const [system] = api.buildSummaryMessages(
+    "写摘要。", "标题", api.formatSubtitleTranscript([{ content: "字幕正文" }]),
+  );
+  assert.match(system.content, /【分条与篇幅】.*每项只讲一个信息点/);
+  assert.doesNotMatch(system.content, /【时间戳引用】/);
 });
 
 test("buildRequestMessages 裁剪过长上下文并保留系统消息", () => {

@@ -7,6 +7,7 @@
     const selectedModel = document.getElementById("ai-model-select").value;
     isRequesting = true;
     const mySeq = ++requestSeq; // 本次请求的序号,后续回调需校验是否仍为最新
+    const transcript = currentSubtitle;
     const REQUEST_TIMEOUT_MS = 180000; // 整体请求超时
     const STREAM_IDLE_TIMEOUT_MS = 45000; // 流式响应超过该时间无增量则视为卡住
     // 判断本次请求是否已被新请求/路由切换作废,或目标 bubble 已脱离文档
@@ -258,6 +259,7 @@
             // 会重新从 1 编号）。最终整体渲染可恢复列表、引用、嵌套块等完整语义。
             if (isFinal && mainContent) {
               mainSlot.innerHTML = renderMarkdown(mainContent);
+              linkSummaryTimestamps(mainSlot, transcript);
               followChatIfPinned();
               return;
             }
@@ -275,6 +277,7 @@
                 const segEl = document.createElement("div");
                 segEl.className = "ai-seg";
                 segEl.innerHTML = renderMarkdown(committedSegments[i]);
+                linkSummaryTimestamps(segEl, transcript);
                 committedEl.appendChild(segEl);
               }
               renderedSegCount = committedSegments.length;
