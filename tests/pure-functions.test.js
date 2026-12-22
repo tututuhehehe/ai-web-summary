@@ -121,6 +121,32 @@ test("rankSubtitleUrl 优先中文字幕与正文", () => {
   assert.ok(chineseJson > noise);
 });
 
+test("countOutputLength 中文按字、英文按词统计", () => {
+  const count = (text) => {
+    const r = api.countOutputLength(text);
+    return [r.han, r.words, r.total];
+  };
+  assert.deepEqual(count("你好，世界！"), [4, 0, 4]);
+  assert.deepEqual(count("Hello, world! token 统计"), [2, 3, 5]);
+  assert.deepEqual(count("使用AI工具"), [4, 1, 5]);
+  assert.deepEqual(count("2026年 98.7%"), [1, 0, 1]);
+});
+
+test("normalizeMarkdown 修复单 ~ 删除线与加粗标题", () => {
+  assert.equal(
+    api.normalizeMarkdown("2026年预计2.5万~3万家破产，失业率~5%"),
+    "2026年预计2.5万\\~3万家破产，失业率\\~5%",
+  );
+  assert.equal(api.normalizeMarkdown("**### 补充细节**"), "### 补充细节");
+  assert.equal(api.normalizeMarkdown("### **补充细节**"), "### 补充细节");
+  assert.equal(api.normalizeMarkdown("~~删除线~~ 保留"), "~~删除线~~ 保留");
+  assert.equal(api.normalizeMarkdown("`a~b` 与 ~~x~~"), "`a~b` 与 ~~x~~");
+  assert.equal(
+    api.normalizeMarkdown("```\na~b\n**### x**\n```"),
+    "```\na~b\n**### x**\n```",
+  );
+});
+
 test("escapeHtml 转义", () => {
   const raw = `<img src=x onerror="1">&'`;
   assert.equal(

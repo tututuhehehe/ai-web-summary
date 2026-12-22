@@ -68,17 +68,58 @@
     return `<div class="chat-bubble system is-${type}"><span class="ai-notice-icon">${iconSvg(iconName)}</span><span>${escapeHtml(text)}</span></div>`;
   }
 
+  // 修正 AI 输出的两类常见 Markdown 瑕疵，且不触碰代码块/行内代码：
+  // 1) **### 标题** / ### **标题** 这种把 ATX 标题包进加粗标记的写法
+  // 2) 2.5万~3万家 这类单个 ~ 范围符，避免 GFM 把两个单 ~ 之间的正文吃成删除线
+  function normalizeMarkdown(src) {
+    const lines = String(src ?? "").split("\n");
+    let inFence = false;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*(```|~~~)/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      let fixed = line
+        .replace(
+          /^(\s*)(?:\*{2,3}|_{2,3})(#{1,6})\s*(.+?)(?:\*{2,3}|_{2,3})\s*$/,
+          "$1$2 $3",
+        )
+        .replace(
+          /^(\s*)(#{1,6})\s*(?:\*{2,3}|_{2,3})(.+?)(?:\*{2,3}|_{2,3})\s*$/,
+          "$1$2 $3",
+        );
+      const parts = fixed.split(/(`+[^`]*`+)/g);
+      for (let j = 0; j < parts.length; j += 2) {
+        parts[j] = parts[j].replace(/(?<!~)~(?!~)/g, "\\~");
+      }
+      lines[i] = parts.join("");
+    }
+    return lines.join("\n");
+  }
+
+  // 输出字数统计：中文按汉字个数，英文按单词个数，标点/空白/纯数字不计
+  function countOutputLength(text) {
+    const str = String(text ?? "");
+    const hanCount = (str.match(/\p{Script=Han}/gu) || []).length;
+    const withoutHan = str.replace(/\p{Script=Han}/gu, " ");
+    const wordCount = (
+      withoutHan.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g) || []
+    ).length;
+    return { han: hanCount, words: wordCount, total: hanCount + wordCount };
+  }
+
   // Markdown 渲染统一出口:先用 marked 解析,再用 DOMPurify 清洗后再写入 innerHTML。
   // 字幕是外部不可信输入,经 AI 总结后的输出可能被 prompt injection 注入
-  // <img onerror=...>/<svg onload=...> 等内联事件,marked@4 已移除内置 sanitize,
-  // 不清洗会在 *.bilibili.com 页面上下文中执行。DOMPurify 或 marked 缺失(CDN 被拦)时降级为纯文本输出。
+  // <img onerror=...>/<svg onload=...> 等内联事件，必须清洗后再写入。
+  // marked 或 DOMPurify 缺失(CDN 被拦)时降级为纯文本输出。
   function renderMarkdown(src) {
     const text = String(src ?? "");
-    // marked 或 DOMPurify 任一 CDN 加载失败时,降级为纯文本而不是输出未清洗 HTML。
     if (typeof marked === "undefined" || typeof DOMPurify === "undefined") {
       return escapeHtml(text).replace(/\n/g, "<br>");
     }
-    const html = marked.parse(text);
+    const html = marked.parse(normalizeMarkdown(text));
     return DOMPurify.sanitize(html);
   }
 

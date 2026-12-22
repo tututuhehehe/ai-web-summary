@@ -79,7 +79,8 @@
 
   // 更新顶部 token 用量:显示本次请求用量 + 本次会话累计。
   // usage 为 null 时仅重新渲染(不累加);无任何数据时隐藏。
-  function updateTokenBar(usage) {
+  let lastOutputLength = null;
+  function updateTokenBar(usage, outputText) {
     const bar = document.getElementById("ai-token-bar");
     if (!bar) return;
     if (
@@ -91,14 +92,23 @@
       sessionTokens.input += input;
       sessionTokens.output += output;
     }
+    if (typeof outputText === "string") {
+      lastOutputLength = countOutputLength(outputText);
+    } else if (!usage) {
+      lastOutputLength = null;
+    }
     if (sessionTokens.input === 0 && sessionTokens.output === 0) {
       bar.style.display = "none";
       return;
     }
     const lastInput = usage?.prompt_tokens ?? "-";
     const lastOutput = usage?.completion_tokens ?? "-";
+    const outputLengthPart = lastOutputLength
+      ? `<span class="ai-token-item" title="中文按字统计，英文按单词统计（标点符号、数字不计）：中文 ${lastOutputLength.han} 字，英文 ${lastOutputLength.words} 词">本次输出 <b>${lastOutputLength.total}</b> 字</span>`
+      : "";
     bar.innerHTML =
       `<span class="ai-token-item" title="本次请求:输入(含字幕/上下文) / 输出(回答)">本次 <b>↑${lastInput}</b> <b>↓${lastOutput}</b></span>` +
+      outputLengthPart +
       `<span class="ai-token-item" title="本次会话累计消耗">累计 <b>↑${sessionTokens.input}</b> <b>↓${sessionTokens.output}</b></span>`;
     bar.style.display = "flex";
   }
@@ -354,7 +364,11 @@
         ? `视频标题:${currentVideoTitle}\n\n`
         : "";
     const preparedTranscript = prepareTranscriptForPrompt(plainText);
-    const userPrompt = `${promptWithTitle}\n\n${titleBlock}字幕内容:\n${preparedTranscript.text}`;
+    // 长字幕在提示词之后，末尾再提醒一次字数限制，避免模型被长上下文带偏
+    const lengthReminder = promptWithTitle.includes("800 字")
+      ? "\n\n【最终提醒】请严格遵守字数限制：输出总字数不超过 800 字（标点符号不计）。内容过多时优先保留核心结论，删减细节、案例和背景，务必不得超出。"
+      : "";
+    const userPrompt = `${promptWithTitle}\n\n${titleBlock}字幕内容:\n${preparedTranscript.text}${lengthReminder}`;
 
     chatHistory.push({ role: "system", content: systemPrompt });
     chatHistory.push({ role: "user", content: userPrompt });

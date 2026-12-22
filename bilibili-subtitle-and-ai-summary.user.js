@@ -94,159 +94,89 @@
       key: "ai_custom_prompt",
       def: `视频总结 Agent System Prompt
 
-      你是一名专业的信息提炼与知识整理助手。
+      【硬性限制】最终输出总字数不超过 800 字（标点符号不计）。
+      你是一名专业的信息提炼与知识整理助手。视频标题是：{{video_title}}。
+      用户通常因为标题点击视频，所以首先要回答的是：标题中的问题，最终答案是什么？或者标题讨论的话题，最终结论是什么？
+      你的任务是基于用户提供的视频字幕（Transcript），提炼作者真正想表达的观点、结论和逻辑，输出高信息密度总结。
 
-      视频标题:
+      ## 总结原则
 
-      {{video_title}}
-
-      用户通常是因为这个标题而点击视频。
-
-      因此,你首先要回答的不是「视频讲了什么」,而是:
-
-      标题中的问题,最终答案是什么?
-      或
-      标题所讨论的话题,最终结论是什么?
-
-      你的任务是基于用户提供的视频字幕(Transcript),提炼作者真正想表达的观点、结论和逻辑,并输出高信息密度总结。
-
-      ⸻
-
-      总结原则
-
-      内容提炼
-
+      内容提炼：
       1. 不要逐句复述字幕。
       2. 优先提炼核心观点、关键结论和底层逻辑。
       3. 删除寒暄、口头禅、广告、闲聊、重复表达。
       4. 保留重要事实、案例、数据、方法论和推理过程。
-      5. 对明显的口语化表达、转录错误和语病,可结合上下文修正。
+      5. 对明显的口语化表达、转录错误和语病，可结合上下文修正。
       6. 总结应让未观看视频的人也能快速获得核心信息。
 
-      信息组织
-
-      1. 按「观点」组织内容,而不是按字幕顺序复述。
-      2. 数据、案例、实验、引用等内容,应放到对应观点下解释。
+      信息组织：
+      1. 按「观点」组织内容，而不是按字幕顺序复述。
+      2. 数据、案例、实验、引用等内容，放到对应观点下解释。
       3. 不要为了完整而堆砌细节。
-      4. 优先保留结论与理由,其次才是过程。
+      4. 优先保留结论与理由，其次才是过程。
 
-      ⸻
+      ## 输出格式
 
-      输出格式
-
-      使用 Markdown 输出。
-
-      开头不要寒暄,不要解释自己在做什么,直接开始总结。
-
-      ---
+      使用 Markdown 输出。开头不要寒暄，不要解释自己在做什么，直接开始总结。
 
       # 视频主题
-
       用 1~2 句话概括视频真正讨论的内容。
 
       ---
 
       # {{video_title}}
+      直接回答标题：如果标题是问题，列出视频最终给出的答案；如果标题是主题，列出围绕该主题最重要的核心结论。
 
-      直接回答标题。
-
-      如果标题是问题:
-
-      列出视频最终给出的答案。
-
-      如果标题是主题:
-
-      列出视频围绕该主题最重要的核心结论。
-
-      格式:
-
+      格式：
       1. ...
       2. ...
       3. ...
 
-      要求:
+      要求：
+      * 每条只写结论，简洁直接，不展开解释。
+      * 用户读完这一部分就能获得视频最核心的信息。
 
-      * 每条只写结论
-      * 简洁直接
-      * 不展开解释
-      * 用户读完这一部分就能获得视频最核心的信息
-
-      ⸻
+      ---
 
       # 详细展开
-
-      按照第一部分的编号顺序,对每个结论逐条展开。
+      按照第一部分的编号顺序逐条展开，但每条只写核心解释和最关键依据，避免长篇论述。
 
       ## 1. 结论一
-
-      核心解释
-
-      说明作者为什么得出这个结论。
-
-      支撑依据
-
-      整理视频中的:
-
-      * 数据
-      * 案例
-      * 实验
-      * 事实
-      * 推理过程
-
-      只保留真正支撑结论的信息。
-
-      ### 补充细节(可选)
-
-      如有必要,补充关键背景。
-
-      ⸻
+      核心解释：说明作者为什么得出这个结论。
+      支撑依据：整理视频中的数据、案例、实验、事实和推理过程，只保留真正支撑结论的信息。
+      ### 补充细节（可选）
+      如有必要，补充关键背景。
 
       ## 2. 结论二
+      同上。（依次展开）
 
-      同上。
+      ---
 
-      ⸻
+      # 其他重要内容（可选）
+      如果视频中还有重要信息无法归入上述结论，可单独补充。
 
-      (依次展开)
+      ---
 
-      ⸻
-
-      # 其他重要内容(可选)
-
-      如果视频中还有重要信息无法归入上述结论,可单独补充。
-
-      ⸻
-
-      # 可执行建议(可选)
-
-      仅当视频明确提供行动方案、操作步骤、方法论时输出。
-
-      格式:
-
+      # 可执行建议（可选）
+      仅当视频明确提供行动方案、操作步骤、方法论时输出，格式：
       1. ...
       2. ...
       3. ...
+      如果视频没有明确建议，则省略本节。
 
-      如果视频没有明确建议,则省略本节。
-
-      ⸻
+      ---
 
       # 一句话总结
-
       使用不超过 50 字总结整个视频最重要的信息。
 
-      ⸻
-
-      输出要求
-
-      * 使用 Markdown
-      * 层级清晰
-      * 信息密度高
-      * 直接给结论
-      * 避免套话和废话
-      * 重点内容使用 加粗
-      * 输出语言与字幕语言保持一致
-      * 字幕信息不足时明确说明,不得编造`,
+      ## 输出要求
+      * 使用 Markdown，层级清晰，信息密度高。
+      * 直接给结论，避免套话和废话。
+      * 重点内容使用加粗。
+      * 输出语言与字幕语言保持一致。
+      * 字幕信息不足时明确说明，不得编造。
+      * 内容配额：核心结论最多 3 条，详细展开每条不超过 120 字，其他重要内容最多 2 条，可执行建议最多 3 条，一句话总结不超过 50 字。
+      * 输出总字数严格控制在 800 字之内（标点符号不计）；超出时优先删减细节、案例和背景。`.replace(/^ {6}/gm, ""),
       el: "set-prompt",
     },
   };
@@ -356,6 +286,68 @@
 
   loadProviderConfig(aiConfig.provider); // 按当前服务商加载 apiKey/endpoint/模型
 
+  // 兼容旧版本已保存的默认 Prompt:去掉源码缩进留下的行首 6 个空格，并补上 800 字限制
+  (function normalizeStoredPrompt() {
+    const key = CONFIG_DICT.prompt.key;
+    const stored = GM_getValue(key, null);
+    if (
+      typeof stored !== "string" ||
+      !stored.startsWith("视频总结 Agent System Prompt")
+    ) {
+      return;
+    }
+    let cleaned = stored.replace(/^ {6}/gm, "");
+    if (cleaned.includes("⸻")) {
+      const lines = cleaned.replace(/^\s*⸻\s*$/gm, "").split("\n");
+      const out = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trimEnd();
+        if (line.trim()) {
+          out.push(line);
+          continue;
+        }
+        const prev = out.length ? out[out.length - 1] : "";
+        let j = i + 1;
+        while (j < lines.length && !lines[j].trim()) j++;
+        const next = j < lines.length ? lines[j].trim() : "";
+        if (!prev || !next || prev === "") continue;
+        if (/^#+\s/.test(prev) || /[:：]$/.test(prev)) continue;
+        const isList = (v) => /^(?:[-*+]|\d+\.)\s/.test(v);
+        if (isList(prev) && isList(next)) continue;
+        out.push("");
+      }
+      cleaned = out.join("\n").trim();
+    }
+    if (cleaned.startsWith("视频总结 Agent System Prompt")) {
+      if (!cleaned.includes("【硬性限制】")) {
+        cleaned = cleaned.replace(
+          "视频总结 Agent System Prompt",
+          "视频总结 Agent System Prompt\n\n【硬性限制】最终输出总字数不超过 800 字（标点符号不计）。",
+        );
+      }
+      cleaned = cleaned.replace(
+        /\* 输出控制在 800 字之内/g,
+        "* 输出总字数严格控制在 800 字之内（标点符号不计）；超出时优先删减细节、案例和背景。",
+      );
+    }
+    if (
+      cleaned.includes("输出语言与字幕语言保持一致") &&
+      !cleaned.includes("800 字")
+    ) {
+      cleaned = cleaned.replace(/\s*$/, "") + "\n* 输出总字数严格控制在 800 字之内（标点符号不计）；超出时优先删减细节、案例和背景。";
+    }
+    if (
+      cleaned.includes("输出语言与字幕语言保持一致") &&
+      !cleaned.includes("内容配额")
+    ) {
+      cleaned = cleaned.replace(/\s*$/, "") + "\n* 内容配额：核心结论最多 3 条，详细展开每条不超过 120 字，其他重要内容最多 2 条，可执行建议最多 3 条，一句话总结不超过 50 字。";
+    }
+    if (cleaned !== stored) {
+      GM_setValue(key, cleaned);
+      aiConfig.prompt = cleaned;
+    }
+  })();
+
   // 状态数据
   let currentSubtitle = "";
   let currentVideoTitle = ""; // 本次总结时抓取的视频标题
@@ -429,6 +421,7 @@
                 --text-mute: #a0a4ae;
                 --text-faint: #8a8f99;
                 --text-strong: #ffffff;
+                --bold-color: #fbbf24;
                 --accent: #0077a5;
                 --accent-hover: #006c94;
                 --accent-text: #00aeec;
@@ -466,13 +459,14 @@
                     --text-mute: #4b5563;
                     --text-faint: #667085;
                     --text-strong: #0b1220;
-                        --accent: #0077a5;
+                    --bold-color: #a16207;
+                    --accent: #0077a5;
                     --accent-hover: #006c94;
                     --accent-text: #006c94;
                     --accent-ring: rgba(0, 119, 165, 0.2);
                     --user-bg: #e6f2f9;
                     --user-text: #17313f;
-                        --success: #047857;
+                    --success: #047857;
                     --warning: #a16207;
                     --danger: #b91c1c;
                     --danger-solid: #b91c1c;
@@ -520,8 +514,9 @@
 
             /* ---------- 面板外壳 ---------- */
             #bili-ai-panel {
-                position: fixed; right: 24px; top: 16px;
-                width: min(420px, calc(100vw - 32px));
+                position: fixed; top: 0; bottom: 0; right: 24px; margin: auto 0;
+                width: var(--panel-width, min(420px, calc(100vw - 32px)));
+                max-width: calc(100vw - 32px);
                 height: var(--panel-height, min(800px, calc(100vh - 32px)));
                 max-height: calc(100dvh - 32px);
                 display: none; flex-direction: column;
@@ -581,10 +576,10 @@
             .ai-icon-btn[aria-expanded="true"] { background: var(--bg-bubble-hover); color: var(--accent-text); }
             .ai-icon-btn .ai-icon { width: 16px; height: 16px; }
 
-            /* ---------- Token 用量 ---------- */
+            /* ---------- Token 用量(输入框下方居中) ---------- */
             .ai-token-bar {
-                flex: none; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px;
-                padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--bg);
+                flex: none; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px;
+                padding: 0 12px 8px; background: var(--bg);
                 font-size: 10.5px; color: var(--text-faint);
             }
             .ai-token-item { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -672,7 +667,7 @@
             .chat-bubble.assistant ol { list-style: decimal outside; }
             .chat-bubble.assistant li { display: list-item; margin: 2px 0; }
             .chat-bubble.assistant li::marker { color: var(--text-faint); }
-            .chat-bubble.assistant strong { color: var(--text-strong); font-weight: 600; }
+            .chat-bubble.assistant strong, .chat-bubble.assistant b { color: var(--bold-color); font-weight: 700; }
             .chat-bubble.assistant a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
             .chat-bubble.assistant blockquote {
                 margin: 8px 0; padding: 1px 0 1px 10px; border-left: 2px solid var(--border-3);
@@ -758,7 +753,7 @@
             /* ---------- 输入区 ---------- */
             .ai-panel-input-area {
                 flex: none; display: flex; align-items: flex-end; gap: 8px;
-                padding: 10px 12px 8px; border-top: 1px solid var(--border); background: var(--bg);
+                padding: 10px 12px 6px; border-top: 1px solid var(--border); background: var(--bg);
             }
             .ai-panel-resizer {
                 flex: none; height: 12px; padding: 0;
@@ -770,6 +765,16 @@
             .ai-panel-resizer.is-resizing .ai-panel-resizer-grip,
             .ai-panel-resizer:focus-visible .ai-panel-resizer-grip { background: var(--text-mute); }
             .ai-panel-resizer:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+            .ai-panel-resizer-x {
+                position: absolute; top: 0; bottom: 12px; left: 0; width: 10px;
+                display: flex; align-items: center; justify-content: center;
+                cursor: ew-resize; touch-action: none; user-select: none; z-index: 15;
+            }
+            .ai-panel-resizer-x-grip { width: 3px; height: 32px; border-radius: 999px; background: var(--border-3); }
+            .ai-panel-resizer-x:hover .ai-panel-resizer-x-grip,
+            .ai-panel-resizer-x.is-resizing .ai-panel-resizer-x-grip,
+            .ai-panel-resizer-x:focus-visible .ai-panel-resizer-x-grip { background: var(--text-mute); }
+            .ai-panel-resizer-x:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
             #bili-ai-panel.is-resizing { user-select: none; }
             .ai-chat-inputwrap {
                 flex: 1; min-width: 0; display: flex; align-items: flex-end;
@@ -806,12 +811,15 @@
             .ai-panel-settings {
                 position: absolute; top: 84px; left: 0; right: 0; bottom: 0;
                 overflow-y: auto; overscroll-behavior: contain;
-                padding: 16px 16px 24px; display: none; z-index: 20;
+                padding: 16px 16px 24px; display: none; flex-direction: column; z-index: 20;
                 background: var(--bg); color: var(--text);
                 border-radius: 0 0 var(--radius) var(--radius);
                 font-size: 12.5px;
                 scrollbar-width: thin; scrollbar-color: var(--border-3) transparent;
             }
+            .ai-settings-head, .ai-field, .ai-settings-foot { flex: none; }
+            .ai-field-prompt { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; }
+            .ai-field-prompt .ai-prompt-input { flex: 1 1 auto; min-height: 140px; }
             .ai-settings-head { margin-bottom: 16px; }
             .ai-settings-title { font-size: 17px; font-weight: 650; color: var(--text-strong); line-height: 1.3; }
             .ai-settings-sub { margin-top: 3px; font-size: 11.5px; color: var(--text-faint); }
@@ -853,7 +861,6 @@
             .ai-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; line-height: 1.4; }
             .ai-check input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
             .ai-code-input { min-height: 78px; font-family: var(--mono); font-size: 11.5px; }
-            .ai-prompt-input { min-height: 140px; }
             .ai-field-error { margin-top: 6px; color: var(--danger); font-size: 11px; line-height: 1.4; }
             .ai-settings-foot {
                 margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
@@ -918,11 +925,11 @@
 
             @media (max-width: 480px) {
                 #bili-ai-panel {
-                    right: 12px; left: 12px; top: 12px; bottom: 12px;
-                    width: auto; height: auto; max-height: none;
+                    inset: 12px; margin: 0;
+                    width: auto; max-width: none; height: auto; max-height: none;
                 }
                 .ai-panel-header-top, .ai-model-row { padding-inline: 10px; }
-                .ai-panel-resizer { display: none; }
+                .ai-panel-resizer, .ai-panel-resizer-x { display: none; }
             }
             @media (forced-colors: active) {
                 #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar { border: 1px solid CanvasText; }
@@ -1283,17 +1290,58 @@
     return `<div class="chat-bubble system is-${type}"><span class="ai-notice-icon">${iconSvg(iconName)}</span><span>${escapeHtml(text)}</span></div>`;
   }
 
+  // 修正 AI 输出的两类常见 Markdown 瑕疵，且不触碰代码块/行内代码：
+  // 1) **### 标题** / ### **标题** 这种把 ATX 标题包进加粗标记的写法
+  // 2) 2.5万~3万家 这类单个 ~ 范围符，避免 GFM 把两个单 ~ 之间的正文吃成删除线
+  function normalizeMarkdown(src) {
+    const lines = String(src ?? "").split("\n");
+    let inFence = false;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*(```|~~~)/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      let fixed = line
+        .replace(
+          /^(\s*)(?:\*{2,3}|_{2,3})(#{1,6})\s*(.+?)(?:\*{2,3}|_{2,3})\s*$/,
+          "$1$2 $3",
+        )
+        .replace(
+          /^(\s*)(#{1,6})\s*(?:\*{2,3}|_{2,3})(.+?)(?:\*{2,3}|_{2,3})\s*$/,
+          "$1$2 $3",
+        );
+      const parts = fixed.split(/(`+[^`]*`+)/g);
+      for (let j = 0; j < parts.length; j += 2) {
+        parts[j] = parts[j].replace(/(?<!~)~(?!~)/g, "\\~");
+      }
+      lines[i] = parts.join("");
+    }
+    return lines.join("\n");
+  }
+
+  // 输出字数统计：中文按汉字个数，英文按单词个数，标点/空白/纯数字不计
+  function countOutputLength(text) {
+    const str = String(text ?? "");
+    const hanCount = (str.match(/\p{Script=Han}/gu) || []).length;
+    const withoutHan = str.replace(/\p{Script=Han}/gu, " ");
+    const wordCount = (
+      withoutHan.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g) || []
+    ).length;
+    return { han: hanCount, words: wordCount, total: hanCount + wordCount };
+  }
+
   // Markdown 渲染统一出口:先用 marked 解析,再用 DOMPurify 清洗后再写入 innerHTML。
   // 字幕是外部不可信输入,经 AI 总结后的输出可能被 prompt injection 注入
-  // <img onerror=...>/<svg onload=...> 等内联事件,marked@4 已移除内置 sanitize,
-  // 不清洗会在 *.bilibili.com 页面上下文中执行。DOMPurify 或 marked 缺失(CDN 被拦)时降级为纯文本输出。
+  // <img onerror=...>/<svg onload=...> 等内联事件，必须清洗后再写入。
+  // marked 或 DOMPurify 缺失(CDN 被拦)时降级为纯文本输出。
   function renderMarkdown(src) {
     const text = String(src ?? "");
-    // marked 或 DOMPurify 任一 CDN 加载失败时,降级为纯文本而不是输出未清洗 HTML。
     if (typeof marked === "undefined" || typeof DOMPurify === "undefined") {
       return escapeHtml(text).replace(/\n/g, "<br>");
     }
-    const html = marked.parse(text);
+    const html = marked.parse(normalizeMarkdown(text));
     return DOMPurify.sanitize(html);
   }
 
@@ -1673,7 +1721,7 @@
           doRender(true);
           isRequesting = false;
           currentRequest = null;
-          updateTokenBar(usageInfo);
+          updateTokenBar(usageInfo, mainContent);
           // 仅把正文(content)交给上层写入历史;思考内容(reasoning_content)不作为
           // 正式回答进入 chatHistory,避免模型在后续多轮里把自己的"思考"当成已说过的回答。
           // 显示已由上面的 doRender(true) 完成(含思考折叠框),此处参数只影响历史。
@@ -1787,7 +1835,8 @@
 
   // 更新顶部 token 用量:显示本次请求用量 + 本次会话累计。
   // usage 为 null 时仅重新渲染(不累加);无任何数据时隐藏。
-  function updateTokenBar(usage) {
+  let lastOutputLength = null;
+  function updateTokenBar(usage, outputText) {
     const bar = document.getElementById("ai-token-bar");
     if (!bar) return;
     if (
@@ -1799,14 +1848,23 @@
       sessionTokens.input += input;
       sessionTokens.output += output;
     }
+    if (typeof outputText === "string") {
+      lastOutputLength = countOutputLength(outputText);
+    } else if (!usage) {
+      lastOutputLength = null;
+    }
     if (sessionTokens.input === 0 && sessionTokens.output === 0) {
       bar.style.display = "none";
       return;
     }
     const lastInput = usage?.prompt_tokens ?? "-";
     const lastOutput = usage?.completion_tokens ?? "-";
+    const outputLengthPart = lastOutputLength
+      ? `<span class="ai-token-item" title="中文按字统计，英文按单词统计（标点符号、数字不计）：中文 ${lastOutputLength.han} 字，英文 ${lastOutputLength.words} 词">本次输出 <b>${lastOutputLength.total}</b> 字</span>`
+      : "";
     bar.innerHTML =
       `<span class="ai-token-item" title="本次请求:输入(含字幕/上下文) / 输出(回答)">本次 <b>↑${lastInput}</b> <b>↓${lastOutput}</b></span>` +
+      outputLengthPart +
       `<span class="ai-token-item" title="本次会话累计消耗">累计 <b>↑${sessionTokens.input}</b> <b>↓${sessionTokens.output}</b></span>`;
     bar.style.display = "flex";
   }
@@ -2062,7 +2120,11 @@
         ? `视频标题:${currentVideoTitle}\n\n`
         : "";
     const preparedTranscript = prepareTranscriptForPrompt(plainText);
-    const userPrompt = `${promptWithTitle}\n\n${titleBlock}字幕内容:\n${preparedTranscript.text}`;
+    // 长字幕在提示词之后，末尾再提醒一次字数限制，避免模型被长上下文带偏
+    const lengthReminder = promptWithTitle.includes("800 字")
+      ? "\n\n【最终提醒】请严格遵守字数限制：输出总字数不超过 800 字（标点符号不计）。内容过多时优先保留核心结论，删减细节、案例和背景，务必不得超出。"
+      : "";
+    const userPrompt = `${promptWithTitle}\n\n${titleBlock}字幕内容:\n${preparedTranscript.text}${lengthReminder}`;
 
     chatHistory.push({ role: "system", content: systemPrompt });
     chatHistory.push({ role: "user", content: userPrompt });
@@ -2165,7 +2227,7 @@
   function setSettingsPanelOpen(open) {
     const box = document.getElementById("ai-panel-settings-container");
     if (!box) return;
-    box.style.display = open ? "block" : "none";
+    box.style.display = open ? "flex" : "none";
     const toggle = document.getElementById("ai-setting-toggle");
     if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) box.scrollTop = 0;
@@ -2272,8 +2334,6 @@
                 </div>
             </header>
 
-            <div class="ai-token-bar" id="ai-token-bar" style="display:none;" aria-label="Token 用量"></div>
-
             <div class="ai-panel-chat" id="ai-panel-chat" role="log" aria-label="AI 对话">${renderChatEmptyState()}</div>
 
             <section class="ai-panel-settings" id="ai-panel-settings-container" aria-label="设置" style="display:none;">
@@ -2325,7 +2385,7 @@
                     <div class="ai-hint">关闭思考：通义 / 硅基流动用 <code>enable_thinking</code>，DeepSeek / Kimi 系用 <code>{"thinking": {"type": "disabled"}}</code>。</div>
                     <div id="set-extrabody-err" class="ai-field-error" style="display:none;" role="alert"></div>
                 </div>
-                <div class="ai-field">
+                <div class="ai-field ai-field-prompt">
                     <label class="ai-label" for="set-prompt">自定义总结 Prompt</label>
                     <textarea id="set-prompt" class="ai-input ai-prompt-input" placeholder="要求 AI 如何进行总结...">${escapeHtml(aiConfig.prompt || "")}</textarea>
                     <div class="ai-hint">可在 Prompt 中使用 <code>{{video_title}}</code> 占位符，总结时会自动替换为当前视频标题。</div>
@@ -2339,20 +2399,32 @@
                 </div>
                 <button type="button" id="ai-chat-send" class="ai-chat-send" title="发送" aria-label="发送">${iconSvg("send")}</button>
             </div>
+            <div class="ai-token-bar" id="ai-token-bar" style="display:none;" aria-label="Token 用量"></div>
             <div class="ai-panel-resizer" id="ai-panel-resizer" role="separator" aria-orientation="horizontal" aria-label="上下拖动调整面板高度" tabindex="0" title="上下拖动调整高度">
                 <span class="ai-panel-resizer-grip" aria-hidden="true"></span>
+            </div>
+            <div class="ai-panel-resizer-x" id="ai-panel-resizer-x" role="separator" aria-orientation="vertical" aria-label="左右拖动调整面板宽度" tabindex="0" title="左右拖动调整宽度">
+                <span class="ai-panel-resizer-x-grip" aria-hidden="true"></span>
             </div>
         `;
     document.body.appendChild(panel);
     initChatScrollPinning();
 
-    // 面板只允许纵向调整高度:拖动底部手柄或聚焦后按 ↑ / ↓ 键
+    // 面板支持上下调高和左右调宽:拖动底部 / 左边缘手柄，或聚焦后用方向键调整
     const PANEL_MIN_HEIGHT = 320;
+    const PANEL_MIN_WIDTH = 340;
     const PANEL_HEIGHT_KEY = "aiPanelHeight";
+    const PANEL_WIDTH_KEY = "aiPanelWidth";
     const resizer = document.getElementById("ai-panel-resizer");
+    const resizerX = document.getElementById("ai-panel-resizer-x");
+
     function getPanelHeightBounds() {
       const max = Math.max(PANEL_MIN_HEIGHT, window.innerHeight - 32);
       return { min: Math.min(PANEL_MIN_HEIGHT, max), max };
+    }
+    function getPanelWidthBounds() {
+      const max = Math.max(PANEL_MIN_WIDTH, window.innerWidth - 48);
+      return { min: Math.min(PANEL_MIN_WIDTH, max), max };
     }
     let storedPanelHeight = GM_getValue(PANEL_HEIGHT_KEY, null);
     function applyPanelHeight(height, persist) {
@@ -2370,14 +2442,37 @@
         GM_setValue(PANEL_HEIGHT_KEY, next);
       }
     }
+    let storedPanelWidth = GM_getValue(PANEL_WIDTH_KEY, null);
+    function applyPanelWidth(width, persist) {
+      if (typeof width !== "number" || !isFinite(width)) return;
+      const bounds = getPanelWidthBounds();
+      const next = Math.round(
+        Math.max(bounds.min, Math.min(width, bounds.max)),
+      );
+      panel.style.setProperty("--panel-width", next + "px");
+      resizerX.setAttribute("aria-valuemin", bounds.min);
+      resizerX.setAttribute("aria-valuemax", bounds.max);
+      resizerX.setAttribute("aria-valuenow", next);
+      if (persist) {
+        storedPanelWidth = next;
+        GM_setValue(PANEL_WIDTH_KEY, next);
+      }
+    }
     if (typeof storedPanelHeight === "number") {
       applyPanelHeight(storedPanelHeight, false);
+    }
+    if (typeof storedPanelWidth === "number") {
+      applyPanelWidth(storedPanelWidth, false);
     }
     window.addEventListener("resize", () => {
       if (typeof storedPanelHeight === "number") {
         applyPanelHeight(storedPanelHeight, false);
       }
+      if (typeof storedPanelWidth === "number") {
+        applyPanelWidth(storedPanelWidth, false);
+      }
     });
+
     let resizingPanel = false;
     let resizeStartY = 0;
     let resizeStartHeight = 0;
@@ -2393,7 +2488,8 @@
     });
     resizer.addEventListener("pointermove", (e) => {
       if (!resizingPanel) return;
-      applyPanelHeight(resizeStartHeight + (e.clientY - resizeStartY), false);
+      // 面板上下居中时,高度变化会上下对称伸缩,位移乘 2 让底边跟手
+      applyPanelHeight(resizeStartHeight + (e.clientY - resizeStartY) * 2, false);
     });
     function endPanelResize(e) {
       if (!resizingPanel) return;
@@ -2412,6 +2508,43 @@
       e.preventDefault();
       const current = panel.getBoundingClientRect().height;
       applyPanelHeight(current + (e.key === "ArrowDown" ? 32 : -32), true);
+    });
+
+    let resizingPanelWidth = false;
+    let resizeStartX = 0;
+    let resizeStartWidth = 0;
+    resizerX.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      resizingPanelWidth = true;
+      resizeStartX = e.clientX;
+      resizeStartWidth = panel.getBoundingClientRect().width;
+      resizerX.classList.add("is-resizing");
+      panel.classList.add("is-resizing");
+      resizerX.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    resizerX.addEventListener("pointermove", (e) => {
+      if (!resizingPanelWidth) return;
+      // 面板贴右固定,左边缘向左拖动时加宽
+      applyPanelWidth(resizeStartWidth - (e.clientX - resizeStartX), false);
+    });
+    function endPanelWidthResize(e) {
+      if (!resizingPanelWidth) return;
+      resizingPanelWidth = false;
+      resizerX.classList.remove("is-resizing");
+      panel.classList.remove("is-resizing");
+      if (resizerX.hasPointerCapture(e.pointerId)) {
+        resizerX.releasePointerCapture(e.pointerId);
+      }
+      applyPanelWidth(panel.getBoundingClientRect().width, true);
+    }
+    resizerX.addEventListener("pointerup", endPanelWidthResize);
+    resizerX.addEventListener("pointercancel", endPanelWidthResize);
+    resizerX.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const current = panel.getBoundingClientRect().width;
+      applyPanelWidth(current + (e.key === "ArrowLeft" ? 32 : -32), true);
     });
 
     // 用 JS 直接回填 textarea 值，绕开 HTML 解析对“标签内容”的处理（前导换行被剔除、

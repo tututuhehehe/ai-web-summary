@@ -2,7 +2,7 @@
   function setSettingsPanelOpen(open) {
     const box = document.getElementById("ai-panel-settings-container");
     if (!box) return;
-    box.style.display = open ? "block" : "none";
+    box.style.display = open ? "flex" : "none";
     const toggle = document.getElementById("ai-setting-toggle");
     if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) box.scrollTop = 0;
@@ -109,8 +109,6 @@
                 </div>
             </header>
 
-            <div class="ai-token-bar" id="ai-token-bar" style="display:none;" aria-label="Token 用量"></div>
-
             <div class="ai-panel-chat" id="ai-panel-chat" role="log" aria-label="AI 对话">${renderChatEmptyState()}</div>
 
             <section class="ai-panel-settings" id="ai-panel-settings-container" aria-label="设置" style="display:none;">
@@ -162,7 +160,7 @@
                     <div class="ai-hint">关闭思考：通义 / 硅基流动用 <code>enable_thinking</code>，DeepSeek / Kimi 系用 <code>{"thinking": {"type": "disabled"}}</code>。</div>
                     <div id="set-extrabody-err" class="ai-field-error" style="display:none;" role="alert"></div>
                 </div>
-                <div class="ai-field">
+                <div class="ai-field ai-field-prompt">
                     <label class="ai-label" for="set-prompt">自定义总结 Prompt</label>
                     <textarea id="set-prompt" class="ai-input ai-prompt-input" placeholder="要求 AI 如何进行总结...">${escapeHtml(aiConfig.prompt || "")}</textarea>
                     <div class="ai-hint">可在 Prompt 中使用 <code>{{video_title}}</code> 占位符，总结时会自动替换为当前视频标题。</div>
@@ -176,20 +174,32 @@
                 </div>
                 <button type="button" id="ai-chat-send" class="ai-chat-send" title="发送" aria-label="发送">${iconSvg("send")}</button>
             </div>
+            <div class="ai-token-bar" id="ai-token-bar" style="display:none;" aria-label="Token 用量"></div>
             <div class="ai-panel-resizer" id="ai-panel-resizer" role="separator" aria-orientation="horizontal" aria-label="上下拖动调整面板高度" tabindex="0" title="上下拖动调整高度">
                 <span class="ai-panel-resizer-grip" aria-hidden="true"></span>
+            </div>
+            <div class="ai-panel-resizer-x" id="ai-panel-resizer-x" role="separator" aria-orientation="vertical" aria-label="左右拖动调整面板宽度" tabindex="0" title="左右拖动调整宽度">
+                <span class="ai-panel-resizer-x-grip" aria-hidden="true"></span>
             </div>
         `;
     document.body.appendChild(panel);
     initChatScrollPinning();
 
-    // 面板只允许纵向调整高度:拖动底部手柄或聚焦后按 ↑ / ↓ 键
+    // 面板支持上下调高和左右调宽:拖动底部 / 左边缘手柄，或聚焦后用方向键调整
     const PANEL_MIN_HEIGHT = 320;
+    const PANEL_MIN_WIDTH = 340;
     const PANEL_HEIGHT_KEY = "aiPanelHeight";
+    const PANEL_WIDTH_KEY = "aiPanelWidth";
     const resizer = document.getElementById("ai-panel-resizer");
+    const resizerX = document.getElementById("ai-panel-resizer-x");
+
     function getPanelHeightBounds() {
       const max = Math.max(PANEL_MIN_HEIGHT, window.innerHeight - 32);
       return { min: Math.min(PANEL_MIN_HEIGHT, max), max };
+    }
+    function getPanelWidthBounds() {
+      const max = Math.max(PANEL_MIN_WIDTH, window.innerWidth - 48);
+      return { min: Math.min(PANEL_MIN_WIDTH, max), max };
     }
     let storedPanelHeight = GM_getValue(PANEL_HEIGHT_KEY, null);
     function applyPanelHeight(height, persist) {
@@ -207,14 +217,37 @@
         GM_setValue(PANEL_HEIGHT_KEY, next);
       }
     }
+    let storedPanelWidth = GM_getValue(PANEL_WIDTH_KEY, null);
+    function applyPanelWidth(width, persist) {
+      if (typeof width !== "number" || !isFinite(width)) return;
+      const bounds = getPanelWidthBounds();
+      const next = Math.round(
+        Math.max(bounds.min, Math.min(width, bounds.max)),
+      );
+      panel.style.setProperty("--panel-width", next + "px");
+      resizerX.setAttribute("aria-valuemin", bounds.min);
+      resizerX.setAttribute("aria-valuemax", bounds.max);
+      resizerX.setAttribute("aria-valuenow", next);
+      if (persist) {
+        storedPanelWidth = next;
+        GM_setValue(PANEL_WIDTH_KEY, next);
+      }
+    }
     if (typeof storedPanelHeight === "number") {
       applyPanelHeight(storedPanelHeight, false);
+    }
+    if (typeof storedPanelWidth === "number") {
+      applyPanelWidth(storedPanelWidth, false);
     }
     window.addEventListener("resize", () => {
       if (typeof storedPanelHeight === "number") {
         applyPanelHeight(storedPanelHeight, false);
       }
+      if (typeof storedPanelWidth === "number") {
+        applyPanelWidth(storedPanelWidth, false);
+      }
     });
+
     let resizingPanel = false;
     let resizeStartY = 0;
     let resizeStartHeight = 0;
@@ -230,7 +263,8 @@
     });
     resizer.addEventListener("pointermove", (e) => {
       if (!resizingPanel) return;
-      applyPanelHeight(resizeStartHeight + (e.clientY - resizeStartY), false);
+      // 面板上下居中时,高度变化会上下对称伸缩,位移乘 2 让底边跟手
+      applyPanelHeight(resizeStartHeight + (e.clientY - resizeStartY) * 2, false);
     });
     function endPanelResize(e) {
       if (!resizingPanel) return;
@@ -249,6 +283,43 @@
       e.preventDefault();
       const current = panel.getBoundingClientRect().height;
       applyPanelHeight(current + (e.key === "ArrowDown" ? 32 : -32), true);
+    });
+
+    let resizingPanelWidth = false;
+    let resizeStartX = 0;
+    let resizeStartWidth = 0;
+    resizerX.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      resizingPanelWidth = true;
+      resizeStartX = e.clientX;
+      resizeStartWidth = panel.getBoundingClientRect().width;
+      resizerX.classList.add("is-resizing");
+      panel.classList.add("is-resizing");
+      resizerX.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    resizerX.addEventListener("pointermove", (e) => {
+      if (!resizingPanelWidth) return;
+      // 面板贴右固定,左边缘向左拖动时加宽
+      applyPanelWidth(resizeStartWidth - (e.clientX - resizeStartX), false);
+    });
+    function endPanelWidthResize(e) {
+      if (!resizingPanelWidth) return;
+      resizingPanelWidth = false;
+      resizerX.classList.remove("is-resizing");
+      panel.classList.remove("is-resizing");
+      if (resizerX.hasPointerCapture(e.pointerId)) {
+        resizerX.releasePointerCapture(e.pointerId);
+      }
+      applyPanelWidth(panel.getBoundingClientRect().width, true);
+    }
+    resizerX.addEventListener("pointerup", endPanelWidthResize);
+    resizerX.addEventListener("pointercancel", endPanelWidthResize);
+    resizerX.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const current = panel.getBoundingClientRect().width;
+      applyPanelWidth(current + (e.key === "ArrowLeft" ? 32 : -32), true);
     });
 
     // 用 JS 直接回填 textarea 值，绕开 HTML 解析对“标签内容”的处理（前导换行被剔除、

@@ -23,6 +23,7 @@
                 --text-mute: #a0a4ae;
                 --text-faint: #8a8f99;
                 --text-strong: #ffffff;
+                --bold-color: #fbbf24;
                 --accent: #0077a5;
                 --accent-hover: #006c94;
                 --accent-text: #00aeec;
@@ -60,13 +61,14 @@
                     --text-mute: #4b5563;
                     --text-faint: #667085;
                     --text-strong: #0b1220;
-                        --accent: #0077a5;
+                    --bold-color: #a16207;
+                    --accent: #0077a5;
                     --accent-hover: #006c94;
                     --accent-text: #006c94;
                     --accent-ring: rgba(0, 119, 165, 0.2);
                     --user-bg: #e6f2f9;
                     --user-text: #17313f;
-                        --success: #047857;
+                    --success: #047857;
                     --warning: #a16207;
                     --danger: #b91c1c;
                     --danger-solid: #b91c1c;
@@ -114,8 +116,9 @@
 
             /* ---------- 面板外壳 ---------- */
             #bili-ai-panel {
-                position: fixed; right: 24px; top: 16px;
-                width: min(420px, calc(100vw - 32px));
+                position: fixed; top: 0; bottom: 0; right: 24px; margin: auto 0;
+                width: var(--panel-width, min(420px, calc(100vw - 32px)));
+                max-width: calc(100vw - 32px);
                 height: var(--panel-height, min(800px, calc(100vh - 32px)));
                 max-height: calc(100dvh - 32px);
                 display: none; flex-direction: column;
@@ -175,10 +178,10 @@
             .ai-icon-btn[aria-expanded="true"] { background: var(--bg-bubble-hover); color: var(--accent-text); }
             .ai-icon-btn .ai-icon { width: 16px; height: 16px; }
 
-            /* ---------- Token 用量 ---------- */
+            /* ---------- Token 用量(输入框下方居中) ---------- */
             .ai-token-bar {
-                flex: none; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px;
-                padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--bg);
+                flex: none; display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 12px;
+                padding: 0 12px 8px; background: var(--bg);
                 font-size: 10.5px; color: var(--text-faint);
             }
             .ai-token-item { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -266,7 +269,7 @@
             .chat-bubble.assistant ol { list-style: decimal outside; }
             .chat-bubble.assistant li { display: list-item; margin: 2px 0; }
             .chat-bubble.assistant li::marker { color: var(--text-faint); }
-            .chat-bubble.assistant strong { color: var(--text-strong); font-weight: 600; }
+            .chat-bubble.assistant strong, .chat-bubble.assistant b { color: var(--bold-color); font-weight: 700; }
             .chat-bubble.assistant a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
             .chat-bubble.assistant blockquote {
                 margin: 8px 0; padding: 1px 0 1px 10px; border-left: 2px solid var(--border-3);
@@ -352,7 +355,7 @@
             /* ---------- 输入区 ---------- */
             .ai-panel-input-area {
                 flex: none; display: flex; align-items: flex-end; gap: 8px;
-                padding: 10px 12px 8px; border-top: 1px solid var(--border); background: var(--bg);
+                padding: 10px 12px 6px; border-top: 1px solid var(--border); background: var(--bg);
             }
             .ai-panel-resizer {
                 flex: none; height: 12px; padding: 0;
@@ -364,6 +367,16 @@
             .ai-panel-resizer.is-resizing .ai-panel-resizer-grip,
             .ai-panel-resizer:focus-visible .ai-panel-resizer-grip { background: var(--text-mute); }
             .ai-panel-resizer:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+            .ai-panel-resizer-x {
+                position: absolute; top: 0; bottom: 12px; left: 0; width: 10px;
+                display: flex; align-items: center; justify-content: center;
+                cursor: ew-resize; touch-action: none; user-select: none; z-index: 15;
+            }
+            .ai-panel-resizer-x-grip { width: 3px; height: 32px; border-radius: 999px; background: var(--border-3); }
+            .ai-panel-resizer-x:hover .ai-panel-resizer-x-grip,
+            .ai-panel-resizer-x.is-resizing .ai-panel-resizer-x-grip,
+            .ai-panel-resizer-x:focus-visible .ai-panel-resizer-x-grip { background: var(--text-mute); }
+            .ai-panel-resizer-x:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
             #bili-ai-panel.is-resizing { user-select: none; }
             .ai-chat-inputwrap {
                 flex: 1; min-width: 0; display: flex; align-items: flex-end;
@@ -400,12 +413,15 @@
             .ai-panel-settings {
                 position: absolute; top: 84px; left: 0; right: 0; bottom: 0;
                 overflow-y: auto; overscroll-behavior: contain;
-                padding: 16px 16px 24px; display: none; z-index: 20;
+                padding: 16px 16px 24px; display: none; flex-direction: column; z-index: 20;
                 background: var(--bg); color: var(--text);
                 border-radius: 0 0 var(--radius) var(--radius);
                 font-size: 12.5px;
                 scrollbar-width: thin; scrollbar-color: var(--border-3) transparent;
             }
+            .ai-settings-head, .ai-field, .ai-settings-foot { flex: none; }
+            .ai-field-prompt { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; }
+            .ai-field-prompt .ai-prompt-input { flex: 1 1 auto; min-height: 140px; }
             .ai-settings-head { margin-bottom: 16px; }
             .ai-settings-title { font-size: 17px; font-weight: 650; color: var(--text-strong); line-height: 1.3; }
             .ai-settings-sub { margin-top: 3px; font-size: 11.5px; color: var(--text-faint); }
@@ -447,7 +463,6 @@
             .ai-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; line-height: 1.4; }
             .ai-check input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
             .ai-code-input { min-height: 78px; font-family: var(--mono); font-size: 11.5px; }
-            .ai-prompt-input { min-height: 140px; }
             .ai-field-error { margin-top: 6px; color: var(--danger); font-size: 11px; line-height: 1.4; }
             .ai-settings-foot {
                 margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
@@ -512,11 +527,11 @@
 
             @media (max-width: 480px) {
                 #bili-ai-panel {
-                    right: 12px; left: 12px; top: 12px; bottom: 12px;
-                    width: auto; height: auto; max-height: none;
+                    inset: 12px; margin: 0;
+                    width: auto; max-width: none; height: auto; max-height: none;
                 }
                 .ai-panel-header-top, .ai-model-row { padding-inline: 10px; }
-                .ai-panel-resizer { display: none; }
+                .ai-panel-resizer, .ai-panel-resizer-x { display: none; }
             }
             @media (forced-colors: active) {
                 #bili-ai-panel, #bili-ai-minimized, .bilibili-subtitle-infobar { border: 1px solid CanvasText; }

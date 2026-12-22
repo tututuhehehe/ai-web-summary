@@ -374,7 +374,7 @@
           doRender(true);
           isRequesting = false;
           currentRequest = null;
-          updateTokenBar(usageInfo);
+          updateTokenBar(usageInfo, mainContent);
           // 仅把正文(content)交给上层写入历史;思考内容(reasoning_content)不作为
           // 正式回答进入 chatHistory,避免模型在后续多轮里把自己的"思考"当成已说过的回答。
           // 显示已由上面的 doRender(true) 完成(含思考折叠框),此处参数只影响历史。
